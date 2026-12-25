@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+const {preview}=require('./index.cjs')
+const root=fs.mkdtempSync(path.join(__dirname,'test-'))
+try{
+ const write=(name,s)=>fs.writeFileSync(path.join(root,name),s)
+ write('文档.md','# 示例\n\n[示例](demo.html)\n\n|a|b|\n|---|---|\n|1|2|\n\n<script>bad()</script>')
+ write('demo.html','<meta http-equiv=refresh content=0><style>p{color:red}</style><script>bad()</script><a href="http://example.org" onclick="bad()">text</a><iframe></iframe>')
+ write('code.js','const x=1')
+ write('.hidden.txt','hidden')
+ write('big.txt',Buffer.alloc(1024*1024+1))
+ fs.symlinkSync(path.join(root,'code.js'),path.join(root,'link.js'))
+ const nodes=preview(root,'文档.md').nodes
+ for(const tag of ['h1','p','table'])assert(nodes.some(n=>n[0]===tag))
+ const v=preview(root,'demo.html')
+ assert.match(v.source,/script/)
+ assert.match(v.html,/color:red/)
+ assert.doesNotMatch(v.html,/script|onclick|href|iframe|meta/i)
+ assert.equal(preview(root,'code.js').source,'const x=1')
+ for(const f of ['../index.cjs','link.js','.hidden.txt','big.txt','/etc/passwd'])assert.throws(()=>preview(root,f))
+ const list=preview(root,'',true).entries.map(x=>x.name)
+ assert(list.includes('文档.md')&&!list.includes('link.js')&&!list.includes('.hidden.txt'))
+ console.log('preview OK')
+}finally{fs.rmSync(root,{recursive:true})}

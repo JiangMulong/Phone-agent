@@ -1,0 +1,57 @@
+# Device credentials and runtime state
+.url
+.paired
+.next-*
+current
+mobile.sock
+.daemon-lock
+.runlog
+.bootlog
+.error
+*.log
+android/.pass
+android/signing.p12
+
+# Local dependencies and generated files
+node_modules/
+android/android.jar
+android/platform.zip
+android/classes/
+android/classes.dex
+*.apk
+*.apk.idsig
+tmp-project-*/
+
+.chat-default
+.chat-default.tmp
+
+# Local installers, generated protocol references and temporary tests
+/install/
+/schema/
+/preview/test-*/
+/android/*.jar
+/android/*.dex
+
+# Never track local credentials, chat history or database files
+.env
+.env.*
+.pass
+.key
+.config
+.codex/
+.claude/
+sessions/
+history/
+transcripts/
+*.pem
+*.key
+*.p12
+*.pfx
+*.jks
+*.keystore
+*.sqlite*
+*.db
+*.db-*
+*.jsonl
+*.sock
+*.bak

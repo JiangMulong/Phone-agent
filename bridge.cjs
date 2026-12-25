@@ -1,0 +1,153 @@
+process.chdir(__dirname)
+const fs=require('fs'),rpc=require('./rpc.cjs'),crypto=require('crypto'),{DatabaseSync}=require('node:sqlite')
+const db=n=>new DatabaseSync(process.env.HOME+'/.codex/'+n+'.sqlite',{readOnly:true,timeout:1200})
+const state=db('state_5'),history=db('thread_history_1'),current=fs.readFileSync('current','utf8').trim()
+const host='127.0.0.1:8787',origin='http://'+host,key=(fs.existsSync('.url')&&fs.readFileSync('.url','utf8').trim().match(/#([a-f0-9]{64})$/)?.[1])||crypto.randomBytes(32).toString('hex')
+const image=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(s)
+function parts(items){return items.map(i=>i.type==='text'?i.text:i.type==='image'&&image(i.url)?{src:i.url}:'['+i.type+']')}
+function project(i){
+ switch(i.type){
+ case 'userMessage':return ['user',parts(i.content)]
+ case 'agentMessage':return ['agent',i.text,i.phase]
+ case 'reasoning':return ['step','思考',i.summary?.join('\n')||'']
+ case 'commandExecution':return ['step','运行命令',i.command+'\n\n'+(i.aggregatedOutput||''),i.status,i.durationMs]
+ case 'fileChange':return ['step','编辑文件',i.changes.map(c=>c.path+'\n'+c.diff).join('\n'),i.status,null,i.changes.map(c=>c.path)]
+ case 'mcpToolCall':return ['step',i.server+' / '+i.tool,'',i.status]
+ case 'webSearch':return ['step','搜索',i.query]
+ case 'plan':return ['agent',i.text,'plan']
+ default:return ['step',i.type,'',i.status]
+ }
+}
+const {models,settings}=require("./settings.cjs")
+const {connected,interrupt}=require('./status.cjs')
+const latest=history.prepare('select turn_id,status,started_at,completed_at,duration_ms from thread_turns where thread_id=? order by rollout_ordinal desc limit 1')
+const projectsAPI=require('./projects.cjs')
+const questions=require('./async-questions.cjs')(history,latest,rpc)
+const titles=require('./titles.cjs'),naming=titles.naming(state,rpc)
+const claudeAPI=require('./claude.cjs').create()
+let pairing
+async function api({id,op,claude,turnId,model,effort,text,images=[],qid,rev,confirmId,projectId,name,dir,subfolder,file,token,action,answers,profile}){
+ if(op==='claude')return claudeAPI(claude)
+ if(op==='projectRemove'&&claudeAPI.hasProject(projectId))throw Error('请先移出项目的 Claude 对话，包括归档对话')
+ if(op==='setChatDefault')return require('./permissions.cjs').setDefault(profile,confirmId)
+ if(op==='chatDefault')return {defaultMode:require('./permissions.cjs').defaultMode()}
+ if(op==="reply"){
+ if(!id||typeof token!=='string')throw Error('请求无效')
+ if(token.startsWith('async:')&&action==='answer')return questions.answer(id,token,answers)
+ return rpc.reply(id,token,action,answers)
+ }
+ if((op==="new"&&projectId)||["folders","projectCreate","projectRename","projectRemove","projectMove"].includes(op))return projectsAPI.manage({op,id,projectId,name,dir,subfolder,confirmId},state,latest)
+ if(projectsAPI.locks.has(id)&&op!=="read")throw Error("正在移动对话")
+ if(op==='permissionRead'||op==='permissionSet'){
+ const row=state.prepare('select archived from threads where id=?').get(id||'')
+ if(row?.archived)throw Error('请先恢复归档对话')
+ return require('./permissions.cjs').manage(rpc,{id,op,profile,confirmId},!!row)
+ }
+ if(['archives','archive','unarchive','delete'].includes(op))return require('./lifecycle.cjs')(state,latest,{op,id,confirmId})
+ if(op==='pairCode'){
+ pairing={code:String(crypto.randomInt(10000000,100000000)),expires:Date.now()+300000,tries:5}
+ return {code:pairing.code}
+ }
+ if(op==='new')return rpc.open()
+ const threads=state.prepare("select id,project_id projectId,name,title,model,reasoning_effort effort,cwd,updated_at stamp from threads where archived=0 order by updated_at desc").all()
+ const loaded=new Set((await rpc('thread/loaded/list')).data)
+ for(const key of loaded){
+ if(threads.some(x=>x.id===key))continue
+ const {thread:t}=await rpc('thread/read',{threadId:key,includeTurns:false})
+ if(!t.parentThreadId)threads.push({id:key,projectId:t.projectId,name:t.name,title:t.preview||'新对话',model:t.model,effort:t.reasoningEffort,cwd:t.cwd,stamp:t.updatedAt})
+ }
+ titles.format(threads)
+ threads.sort((a,b)=>b.stamp-a.stamp)
+ for(const t of threads)t.shared=loaded.has(t.id)
+ if(op==='sidebar')return require('./sidebar.cjs').sidebar(threads,latest)
+ const projects=op==="read"?await projectsAPI.list():[]
+ const threadId=id||threads.find(t=>t.shared)?.id
+ if(!threadId&&op==='read')return {projects,threads,current,threadId:'',items:[],queue:[],rev:''}
+ if(!threads.some(t=>t.id===threadId))throw Error('会话不存在或已归档')
+ if(op==='fileList'||op==='filePreview'){
+ if(!id)throw Error('请先选择对话')
+ const cwd=threads.find(t=>t.id===id).cwd
+ return require('./preview/index.cjs').preview(cwd,file,op==='fileList')
+ }
+ if(op==='resume'){
+ if(!id)throw Error('请先选择历史对话')
+ if(loaded.has(id))return {threadId:id}
+ if(connected(id))throw Error('请先退出占用此对话的旧版独立 CLI')
+ return rpc.open(id)
+ }
+ if(op==='interrupt')return interrupt(threadId,turnId,latest.get(threadId))
+ if(op==='models')return {models:await models()}
+ if(op==='settings')return settings(threadId,{model,effort})
+ if(op==='send'||op==='steer'){
+ if(loaded.has(threadId))await rpc.prompts(threadId)
+ const {live,next}=await settings(threadId)
+ if(live?live.health?.type==='systemError':!connected(threadId))throw Error('对话已掉线，请先重启')
+ if(next)throw Error('设置尚未生效，请先连接共享 CLI 或取消待应用设置')
+ if(typeof text!=='string'||text.length>100000||!Array.isArray(images)||images.length>5||!images.every(image)||(!images.length&&!text.trim()))throw Error('请检查文字或图片')
+ const input=images.map(url=>({type:'image',url}))
+ if(text.trim())input.push({type:'text',text,text_elements:[]})
+ if(op==='steer'){
+ const turn=latest.get(threadId)
+ if(!id||!turnId||turn?.turn_id!==turnId||turn.status!=='inProgress'||live?.health?.type!=='active')
+ throw Error('当前任务已结束或已切换，未插入，请检查后重新发送')
+ await rpc('turn/steer',{threadId,expectedTurnId:turnId,input,clientUserMessageId:crypto.randomUUID()})
+ return {ok:true}
+ }
+ if(live?.health?.type==='idle'){
+ await rpc('turn/start',{threadId,input})
+ void naming.afterStart(threadId,text,images.length>0)
+ }
+ else await rpc('thread/queue/add',{threadId,input,clientUserMessageId:crypto.randomUUID()})
+ return {ok:true}
+ }
+ if(op==='discard'){
+ if(/^[0-9a-f-]{36}$/.test(threadId))fs.rmSync(__dirname+'/.next-'+threadId,{force:true})
+ return {ok:true}
+ }
+ if(op==='rename'&&typeof text==='string'&&text.trim()&&text.length<=100)return naming.rename(threadId,text.trim())
+ if(op==='cancel'&&typeof qid==='string')return rpc('thread/queue/delete',{threadId,queuedSubmissionId:qid})
+ if(op!=='read')throw Error('无效操作')
+ const t=threads.find(t=>t.id===threadId)
+ const {live,next}=await settings(threadId)
+ Object.assign(t,live,{shared:!!live,next})
+ const turn=latest.get(threadId)
+ t.online=live?live.health?.type!=='systemError':!!connected(threadId)
+ const queued=(await rpc('thread/queue/list',{threadId})).data
+ const prompts=live?await rpc.prompts(threadId):[]
+ const question=live&&questions.current(threadId,turn)
+ if(question)prompts.push(question)
+ const version=JSON.stringify([threadId,prompts.map(x=>x.token),history.prepare('pragma data_version').get(),turn,queued.map(q=>q.id),projects,threads])
+ if(rev===version)return {same:true}
+ const items=history.prepare('select item_json from thread_items where thread_id=? order by rollout_ordinal').all(threadId).map(row=>project(JSON.parse(row.item_json)))
+ return {prompts,projects,threads,current,threadId,turn,items,rev:version,queue:queued.map(q=>[q.id,parts(q.input)])}
+}
+require('http').createServer(async(req,res)=>{
+ const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'"});res.end(body)}
+ if(req.headers.host!==host)return send(403,'{}')
+ if(req.method==='GET'){
+ const routes={'/claude.js':'application/javascript','/claude.css':'text/css','/prompts.js':'application/javascript','/prompts.css':'text/css','/preview/viewer.js':'application/javascript','/preview/viewer.css':'text/css','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon192.png':'image/png','/icon512.png':'image/png','/mask512.png':'image/png'}
+ if(Object.hasOwn(routes,req.url))return send(200,fs.readFileSync(req.url.slice(1)),routes[req.url])
+ if(['/Codex.apk','/Termux-Boot.apk','/Termux-API.apk'].includes(req.url)){
+ res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="'+req.url.slice(1)+'"','Cache-Control':'no-store'})
+ return fs.createReadStream('install'+req.url).on('error',()=>res.destroy()).pipe(res)
+ }
+ }
+ if(req.method==='GET'&&req.url==='/')return send(200,fs.readFileSync('mobile.html'),'text/html')
+ if(req.method==='POST'&&req.url==='/pair'&&req.headers.origin===origin){
+ if(!pairing||Date.now()>=pairing.expires||pairing.tries--<=0||pairing.code!==req.headers['x-pair-code'])return send(403,JSON.stringify({error:'配对码无效或已过期，请重新生成'}))
+ pairing=null
+ return send(200,JSON.stringify({token:key}))
+ }
+ if(req.method!=='POST'||req.headers.origin!==origin||req.headers.authorization!==key)return send(403,JSON.stringify({error:'请通过 Termux 重新打开页面'}))
+ try{
+ if(req.headers['x-mobile']==='1'&&!fs.existsSync('.paired'))fs.writeFileSync('.paired','')
+ let data='';req.setEncoding('utf8')
+ for await(const chunk of req){data+=chunk;if(data.length>20000000)throw Error('附件过大')}
+ send(200,JSON.stringify(await api(JSON.parse(data))||{}))
+ }catch(e){send(400,JSON.stringify({error:e.message}))}
+}).listen(8787,'127.0.0.1',()=>{
+ const link=origin+'/#'+key
+ fs.writeFileSync('.url',link+'\n',{mode:0o600})
+ console.log(origin)
+ if(process.argv.includes('--open'))require('child_process').spawn('termux-open-url',[link]).on('error',()=>{})
+})

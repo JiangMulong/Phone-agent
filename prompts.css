@@ -1,0 +1,16 @@
+#requests{max-height:48dvh;overflow:auto;overscroll-behavior:contain}
+.requestCard{background:var(--surface);border:1px solid var(--accent);border-radius:16px;padding:10px 14px;overflow-wrap:anywhere;white-space:pre-wrap}
+.requestCard summary{color:var(--accent);font-size:1em;font-weight:650}
+.requestCard p{margin:4px 0 8px}
+.requestCard pre{white-space:pre-wrap;direction:ltr;unicode-bidi:plaintext}
+.requestCard fieldset{margin:0;padding:0;border:none;min-width:0}
+.questionGroup{margin-top:10px}
+.questionGroup :is(input,textarea),.requestOption{display:block;width:100%;border:1px solid var(--line);border-radius:12px;padding:9px;text-align:left;margin-top:7px;background:var(--soft)}
+.questionGroup [hidden]{display:none}
+.requestOption small{display:block}
+.requestOption[aria-pressed=true]{outline:2px solid var(--accent)}
+.requestError{color:var(--bad)}
+.requestActions{position:sticky;bottom:0;background:var(--surface);padding:6px 0;display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.requestActions button{background:var(--soft)}
+.requestActions .primary{min-height:42px;flex:1;background:var(--accent);color:var(--surface);font-weight:600}
+@media(max-height:530px){#bottom:has(.requestCard[open]) #compose{display:none}#requests{max-height:50dvh}}

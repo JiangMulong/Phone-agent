@@ -1,0 +1,62 @@
+const assert=require('node:assert/strict')
+const {inbox}=require('./prompts.cjs')
+;(async()=>{
+ const sent=[],box=inbox(m=>sent.push(m))
+ const threadId='test',turnId='round',params={threadId,turnId,itemId:'item'}
+ const add=(id,method,extra={})=>box.receive({id,method,params:{...params,...extra}})
+ const list=()=>box.list(threadId)
+ add(0,'item/tool/requestUserInput',{questions:[{id:'a'},{id:'b'}]})
+ const [{token}]=list()
+ assert.equal(box.list('other').length,0)
+ await assert.rejects(box.reply('other',token,'answer',{}))
+ await assert.rejects(box.reply(threadId,token,'answer',{a:'1'}))
+ await box.reply(threadId,token,'answer',{a:'A',b:'补充'})
+ assert.equal(sent[0].id,0)
+ assert.deepEqual(sent[0].result.answers.b.answers,['补充'])
+ await assert.rejects(box.reply(threadId,token,'answer',{a:'B',b:'C'}))
+ add('c','item/commandExecution/requestApproval',{kind:'humanCommand',command:'echo test',availableDecisions:['accept','acceptForSession','cancel']})
+ const c=list()[0]
+ assert.deepEqual(c.actions,['accept','cancel'])
+ await assert.rejects(box.reply(threadId,c.token,'acceptForSession'))
+ box.receive({method:'serverRequest/resolved',params:{threadId,requestId:'c'}})
+ await assert.rejects(box.reply(threadId,c.token,'accept'))
+ add(3,'item/fileChange/requestApproval')
+ const old=list()[0].token
+ await assert.rejects(box.reply(threadId,old,'accept'))
+ add(undefined,'item/fileChange/patchUpdated',{changes:[{path:'sample.txt',diff:'example'}]})
+ await assert.rejects(box.reply(threadId,old,'accept'))
+ await box.reply(threadId,list()[0].token,'decline')
+ assert.deepEqual(sent.at(-1),{id:3,result:{decision:'decline'}})
+ add(4,'item/permissions/requestApproval',{permissions:{network:{enabled:true}}})
+ await box.reply(threadId,list()[0].token,'decline')
+ assert.deepEqual(sent.at(-1).result,{permissions:{},scope:'turn'})
+ add(5,'mcpServer/elicitation/request',{mode:'form',requestedSchema:{type:'object',properties:{n:{type:'integer'}},required:['n']}})
+ await box.reply(threadId,list()[0].token,'accept',{n:'2'})
+ assert.equal(sent.at(-1).result.content.n,2)
+ add(6,'item/commandExecution/requestApproval',{command:'echo test'})
+ box.receive({method:'turn/completed',params:{threadId,turn:{id:turnId}}})
+ assert.equal(list().length,0)
+ assert.equal(sent.length,4)
+ console.log('prompts OK')
+})()
+;(async()=>{
+ const turn={turn_id:'sample',status:'inProgress'}
+ const row={item_id:'q',item_json:JSON.stringify({delivery:'async',questions:[{title:'测试',options:['甲','乙']}]})}
+ const rows=[row],calls=[]
+ const ask=require('./async-questions.cjs')({prepare:()=>({iterate:()=>rows})},{get:()=>turn},async(m,p)=>{
+ if(m==='thread/read')return {thread:{status:{type:turn.status==='inProgress'?'active':'idle'}}}
+ calls.push([m,p])
+ })
+ const v=ask.current('test',turn)
+ await assert.rejects(ask.answer('test',v.token,{}))
+ await ask.answer('test',v.token,{0:'乙'})
+ assert.equal(calls[0][0],'turn/steer')
+ assert.equal(calls[0][1].input[0].text,'乙')
+ await assert.rejects(ask.answer('test',v.token,{0:'甲'}))
+ turn.turn_id='next';turn.status='completed'
+ await ask.answer('test',ask.current('test',turn).token,{0:'甲'})
+ assert.equal(calls[1][0],'turn/start')
+ rows.unshift({item_json:'{"type":"userMessage"}'})
+ assert.equal(ask.current('test',turn),undefined)
+ console.log('async questions OK')
+})()
