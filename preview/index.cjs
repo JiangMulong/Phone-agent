@@ -22,6 +22,16 @@ function inside(root,p){
 function resolve(cwd,file,browse){
  if(typeof file!=='string'||file.length>4096||file.includes('\0'))throw Error('文件路径无效')
  const root=fs.realpathSync(cwd)
+ // Chat links sometimes include the project directory itself. Never shadow
+ // a real entry (including a broken symlink) or reinterpret explicit paths.
+ const prefix=path.basename(root)
+ if(!browse&&root!==home&&prefix!=='~'&&file.startsWith(prefix+'/')&&inside(home,root)){
+  const parts=file.split('/')
+  if(parts.every(name=>name&&name!=='.'&&name!=='..')&&
+     !fs.lstatSync(path.join(root,prefix),{throwIfNoEntry:false})){
+   file='./'+parts.slice(1).join('/')
+  }
+ }
  const abs=file.startsWith('~/')?path.resolve(home,file.slice(2)):path.resolve(root,file)
  // Only the global instructions may cross the project boundary, never a directory.
  const globalRules=!browse&&abs===path.join(home,'.codex/AGENTS.md')&&
