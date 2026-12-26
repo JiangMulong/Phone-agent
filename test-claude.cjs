@@ -3,11 +3,11 @@ const {create,launch,endpoint}=require('./claude.cjs')
 async function test(){
  const root=fs.mkdtempSync(process.env.HOME+'/claude-test-')
  try{
-  let done,reply,inserted
+  let done,reply,inserted,attached
   const api=create({root,scratch:root+'/work',projects:async()=>[],start:async({onEvent})=>{
    onEvent({type:'stream_event',event:{type:'content_block_delta',delta:{type:'text_delta',text:'hello'}}})
    onEvent({type:'control_request',request_id:'mock',request:{subtype:'can_use_tool',tool_name:'Bash',input:{command:'pwd'}}})
-   return {done:new Promise(r=>done=r),stop:()=>done(1),write:r=>reply=r,insert:text=>inserted=text}
+   return {done:new Promise(r=>done=r),stop:()=>done(1),write:r=>reply=r,insert:(text,images)=>{inserted=text;attached=images}}
   }})
   assert.throws(()=>endpoint('http://example.org'))
   const input={op:'ccSave',url:'https://example.org/v1',model:'test',key:'test-only'}
@@ -41,6 +41,15 @@ async function test(){
   await assert.rejects(call('archive'))
   const queue=(await call('read')).queue
   assert.equal(queue.length,1)
+  const images=['data:image/png;base64,YWJj']
+  await call('send',{text:'priority',images})
+  const qid=(await call('read')).queue[1][0]
+  await assert.rejects(call('queueSteer',{qid,turnId:'old'}))
+  await call('queueSteer',{qid,turnId})
+  assert.equal(inserted,'priority')
+  assert.deepEqual(attached,images)
+  assert.deepEqual((await call('read')).queue,queue)
+  await assert.rejects(call('queueSteer',{qid,turnId}))
   await call('cancel',{qid:queue[0][0]})
   await call('steer',{text:'insert',turnId})
   assert.equal(inserted,'insert')
@@ -60,11 +69,19 @@ async function test(){
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 }
 async function integration(){
+ const rulesFile=process.env.HOME+'/.codex/AGENTS.md'
+ const sharedRules=fs.existsSync(rulesFile)&&fs.lstatSync(rulesFile).isFile()?fs.readFileSync(rulesFile,'utf8').trim():''
+ let ruleChecks=0,missingRules=false
  let issued=false,approved=false,executed=false,recovered=false
  const mock=http.createServer(async(req,res)=>{
   let raw=''
   for await(const chunk of req)raw+=chunk
   const data=JSON.parse(raw)
+  if(sharedRules){
+   const system=typeof data.system==='string'?data.system:(data.system||[]).map(x=>x.text).join('\n')
+   if(system.includes(sharedRules))ruleChecks++
+   else missingRules=true
+  }
   assert(data.messages.length)
   if(raw.includes('after-stop')&&raw.includes('before-stop'))recovered=true
   if(raw.includes('approval-ok')&&raw.includes('tool_result'))executed=true
@@ -121,6 +138,10 @@ async function integration(){
     assert(stopped)
     assert(fs.statSync(cwd+'/projects/-work/'+interrupted+'.jsonl').size>0)
    }else assert.equal(answer,'mock-ok')
+  }
+  if(sharedRules){
+   assert(ruleChecks>=3&&!missingRules,'未确认全局规则加载')
+   console.log('Claude CLI 新建和续聊加载共享指令通过')
   }
   assert(recovered,'首轮历史未恢复')
   console.log('Claude CLI 首轮审批时打断后恢复历史通过')
@@ -207,5 +228,5 @@ async function watchdog(){
  child.disconnect()
  await closed
  assert.throws(()=>process.kill(pid,0),{code:'ESRCH'})
- console.log('桥接断连后清理忽略终止信号的测试进程通过')
+ console.log('引擎后台断连后清理忽略终止信号的测试进程通过')
 }

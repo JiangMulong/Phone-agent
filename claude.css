@@ -1,5 +1,4 @@
-#ccSettings,#ccSetup{color:var(--accent);font-size:13px}
-#ccSettings{width:100%;text-align:left;margin-top:8px}
+#ccSetup{color:var(--accent);font-size:13px}
 #ccSave{background:var(--accent);color:var(--surface);font-weight:600}
 #newDialog,#ccConfig{background:var(--surface);color:var(--ink);border:0;font-size:clamp(14px,1rem,18px);width:min(94vw,450px);border-radius:20px;padding:20px}
 #ccConfig .row{justify-content:space-between}
@@ -22,3 +21,5 @@
 #newEngines button{display:flex;align-items:center;gap:9px;padding:14px 12px;background:var(--soft);font-weight:600;text-align:left;flex-wrap:wrap}
 #newEngines small{margin-left:auto;color:var(--muted);font-size:13px;font-weight:400}
 #newNotice:not(:empty){display:block;margin-top:12px}
+#ccBackend{display:block;width:100%;margin-top:5px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--soft);color:var(--ink);font:inherit}
+#ccConfig [hidden]{display:none}

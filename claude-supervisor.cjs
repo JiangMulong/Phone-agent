@@ -1,4 +1,4 @@
-// Own one isolated process group. IPC closes even if the bridge is killed.
+// Own one isolated process group. IPC closes even if the engine host is killed.
 const {spawn}=require('node:child_process')
 let child,stopping=false,closed=false,timer
 function signal(name){

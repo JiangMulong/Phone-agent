@@ -4,9 +4,12 @@ const db=n=>new DatabaseSync(process.env.HOME+'/.codex/'+n+'.sqlite',{readOnly:t
 const state=db('state_5'),history=db('thread_history_1'),current=fs.readFileSync('current','utf8').trim()
 const host='127.0.0.1:8787',origin='http://'+host,key=(fs.existsSync('.url')&&fs.readFileSync('.url','utf8').trim().match(/#([a-f0-9]{64})$/)?.[1])||crypto.randomBytes(32).toString('hex')
 const image=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(s)
-function parts(items){return items.map(i=>i.type==='text'?i.text:i.type==='image'&&image(i.url)?{src:i.url}:'['+i.type+']')}
+const voice=require("./voice.cjs")
+function parts(items){return items.map(i=>i.type==='text'?i.text:i.type==='image'&&image(i.url)?{src:i.url}:i.type==='audio'&&i.url?.startsWith('data:audio/wav;base64,')?{audio:i.url}:'['+i.type+']')}
+const agents=require('./agents.cjs')
 function project(i){
  switch(i.type){
+ case 'collabAgentToolCall':case 'subAgentActivity':return agents.codexStep(i)
  case 'userMessage':return ['user',parts(i.content)]
  case 'agentMessage':return ['agent',i.text,i.phase]
  case 'reasoning':return ['step','思考',i.summary?.join('\n')||'']
@@ -21,14 +24,24 @@ function project(i){
 const {models,settings}=require("./settings.cjs")
 const {connected,interrupt}=require('./status.cjs')
 const latest=history.prepare('select turn_id,status,started_at,completed_at,duration_ms from thread_turns where thread_id=? order by rollout_ordinal desc limit 1')
+const childMessage=history.prepare("select item_json from thread_items where thread_id=? and turn_id=? and item_type='agentMessage' order by rollout_ordinal desc limit 1")
+function readChild(childId){
+ const turn=latest.get(childId)
+ if(!turn)return
+ const row=childMessage.get(childId,turn.turn_id)
+ const item=row&&JSON.parse(row.item_json)
+ return {status:turn.status,text:item?.text,phase:item?.phase}
+}
 const projectsAPI=require('./projects.cjs')
 const questions=require('./async-questions.cjs')(history,latest,rpc)
 const titles=require('./titles.cjs'),naming=titles.naming(state,rpc)
-const claudeAPI=require('./claude.cjs').create()
+const engines=require('./engine-client.cjs')()
 let pairing
-async function api({id,op,claude,turnId,model,effort,text,images=[],qid,rev,confirmId,projectId,name,dir,subfolder,file,token,action,answers,profile}){
- if(op==='claude')return claudeAPI(claude)
- if(op==='projectRemove'&&claudeAPI.hasProject(projectId))throw Error('请先移出项目的 Claude 对话，包括归档对话')
+async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],audio,voiceInsert,qid,rev,confirmId,projectId,name,dir,subfolder,file,token,action,answers,profile}){
+ if(op==='voiceText')return voice.transcribe(audio)
+ if(op==='antigravity')return engines(op,antigravity)
+ if(op==='claude')return engines(op,claude)
+ if(op==='projectRemove')await engines('checkProject',projectId)
  if(op==='setChatDefault')return require('./permissions.cjs').setDefault(profile,confirmId)
  if(op==='chatDefault')return {defaultMode:require('./permissions.cjs').defaultMode()}
  if(op==="reply"){
@@ -64,6 +77,10 @@ async function api({id,op,claude,turnId,model,effort,text,images=[],qid,rev,conf
  const threadId=id||threads.find(t=>t.shared)?.id
  if(!threadId&&op==='read')return {projects,threads,current,threadId:'',items:[],queue:[],rev:''}
  if(!threads.some(t=>t.id===threadId))throw Error('会话不存在或已归档')
+ if(op==='skills'){
+  const skills=require('./skills.cjs')
+  return skills.list(rpc,threads.find(t=>t.id===threadId).cwd)
+ }
  if(op==='fileList'||op==='filePreview'){
  if(!id)throw Error('请先选择对话')
  const cwd=threads.find(t=>t.id===id).cwd
@@ -78,24 +95,45 @@ async function api({id,op,claude,turnId,model,effort,text,images=[],qid,rev,conf
  if(op==='interrupt')return interrupt(threadId,turnId,latest.get(threadId))
  if(op==='models')return {models:await models()}
  if(op==='settings')return settings(threadId,{model,effort})
- if(op==='send'||op==='steer'){
+ if(op==='queueSteer'){
+  if(!id||!turnId||typeof qid!=='string'||!qid||!loaded.has(id))throw Error('请先连接原对话')
+  await rpc.prompts(threadId)
+  const {live,next}=await settings(threadId)
+  const turn=latest.get(threadId)
+  if(next||live?.health?.type!=='active'||turn?.turn_id!==turnId||turn.status!=='inProgress')throw Error('当前任务或设置已变化，请刷新后重试')
+  if(await rpc.retrying(threadId,turnId))throw Error('Codex 正在重试，消息仍在排队')
+  return require('./queue-steer.cjs')(rpc,{threadId,turnId,qid})
+ }
+ if(op==='send'||op==='steer'||op==='voiceCheck'){
  if(loaded.has(threadId))await rpc.prompts(threadId)
  const {live,next}=await settings(threadId)
  if(live?live.health?.type==='systemError':!connected(threadId))throw Error('对话已掉线，请先重启')
  if(next)throw Error('设置尚未生效，请先连接共享 CLI 或取消待应用设置')
+ const input=[]
+ if(op==='voiceCheck'||audio!==undefined){
+  if(!id||!live)throw Error('语音需要在线的共享 Codex 对话')
+  await voice.check(rpc,live.model)
+  if(op==='voiceCheck')return {model:live.model}
+  if(model!==live.model)throw Error('模型已变更，语音未发送')
+  if(text||!Array.isArray(images)||images.length||!voice.valid(audio))throw Error('语音格式或长度无效')
+  input.push({type:'audio',url:audio})
+ }else{
  if(typeof text!=='string'||text.length>100000||!Array.isArray(images)||images.length>5||!images.every(image)||(!images.length&&!text.trim()))throw Error('请检查文字或图片')
- const input=images.map(url=>({type:'image',url}))
+ input.push(...images.map(url=>({type:'image',url})))
  if(text.trim())input.push({type:'text',text,text_elements:[]})
+ await require('./skills.cjs').attach(rpc,threads.find(t=>t.id===threadId).cwd,text,input)
+ }
  if(op==='steer'){
  const turn=latest.get(threadId)
  if(!id||!turnId||turn?.turn_id!==turnId||turn.status!=='inProgress'||live?.health?.type!=='active')
  throw Error('当前任务已结束或已切换，未插入，请检查后重新发送')
+ if((audio||voiceInsert===true)&&await rpc.retrying(threadId,turnId))throw Error('Codex 正在重试模型请求，未插入')
  await rpc('turn/steer',{threadId,expectedTurnId:turnId,input,clientUserMessageId:crypto.randomUUID()})
  return {ok:true}
  }
  if(live?.health?.type==='idle'){
  await rpc('turn/start',{threadId,input})
- void naming.afterStart(threadId,text,images.length>0)
+ void naming.afterStart(threadId,audio?'语音对话':text,images.length>0)
  }
  else await rpc('thread/queue/add',{threadId,input,clientUserMessageId:crypto.randomUUID()})
  return {ok:true}
@@ -114,20 +152,22 @@ async function api({id,op,claude,turnId,model,effort,text,images=[],qid,rev,conf
  t.online=live?live.health?.type!=='systemError':!!connected(threadId)
  const queued=(await rpc('thread/queue/list',{threadId})).data
  const prompts=live?await rpc.prompts(threadId):[]
+ if(live&&turn?.status==='inProgress')turn.retrying=await rpc.retrying(threadId,turn.turn_id)
  const question=live&&questions.current(threadId,turn)
  if(question)prompts.push(question)
  const version=JSON.stringify([threadId,prompts.map(x=>x.token),history.prepare('pragma data_version').get(),turn,queued.map(q=>q.id),projects,threads])
  if(rev===version)return {same:true}
- const items=history.prepare('select item_json from thread_items where thread_id=? order by rollout_ordinal').all(threadId).map(row=>project(JSON.parse(row.item_json)))
- return {prompts,projects,threads,current,threadId,turn,items,rev:version,queue:queued.map(q=>[q.id,parts(q.input)])}
+ const records=history.prepare('select item_json from thread_items where thread_id=? order by rollout_ordinal').all(threadId).map(row=>JSON.parse(row.item_json))
+ const items=records.map(project)
+ return {agents:agents.codexAgents(records,readChild),prompts,projects,threads,current,threadId,turn,items,rev:version,queue:queued.map(q=>[q.id,parts(q.input)])}
 }
-require('http').createServer(async(req,res)=>{
- const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; img-src data:; frame-ancestors 'none'; base-uri 'none'"});res.end(body)}
+const server=require('http').createServer(async(req,res)=>{
+ const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; img-src data:; media-src data:; frame-ancestors 'none'; base-uri 'none'"});res.end(body)}
  if(req.headers.host!==host)return send(403,'{}')
  if(req.method==='GET'){
- const routes={'/claude.js':'application/javascript','/claude.css':'text/css','/prompts.js':'application/javascript','/prompts.css':'text/css','/preview/viewer.js':'application/javascript','/preview/viewer.css':'text/css','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon192.png':'image/png','/icon512.png':'image/png','/mask512.png':'image/png'}
+ const routes={'/voice.js':'application/javascript','/voice-worklet.js':'application/javascript','/skills.js':'application/javascript','/agents.js':'application/javascript','/agents.css':'text/css','/claude.js':'application/javascript','/claude.css':'text/css','/prompts.js':'application/javascript','/prompts.css':'text/css','/preview/viewer.js':'application/javascript','/preview/viewer.css':'text/css','/sw.js':'application/javascript','/manifest.webmanifest':'application/manifest+json','/icon192.png':'image/png','/icon512.png':'image/png','/mask512.png':'image/png'}
  if(Object.hasOwn(routes,req.url))return send(200,fs.readFileSync(req.url.slice(1)),routes[req.url])
- if(['/Codex.apk','/Termux-Boot.apk','/Termux-API.apk'].includes(req.url)){
+ if(req.url==='/Codex.apk'){
  res.writeHead(200,{'Content-Type':'application/vnd.android.package-archive','Content-Disposition':'attachment; filename="'+req.url.slice(1)+'"','Cache-Control':'no-store'})
  return fs.createReadStream('install'+req.url).on('error',()=>res.destroy()).pipe(res)
  }
@@ -143,11 +183,17 @@ require('http').createServer(async(req,res)=>{
  if(req.headers['x-mobile']==='1'&&!fs.existsSync('.paired'))fs.writeFileSync('.paired','')
  let data='';req.setEncoding('utf8')
  for await(const chunk of req){data+=chunk;if(data.length>20000000)throw Error('附件过大')}
- send(200,JSON.stringify(await api(JSON.parse(data))||{}))
+ const body=JSON.parse(data)
+ if(body.op==='bridgeStatus')return send(200,JSON.stringify({...restart.status(),...await engines('status'),persistent:true}))
+ if(body.op==='bridgeRestart')return send(200,JSON.stringify(await restart.replace(body,res)))
+ const leave=restart.enter()
+ try{send(200,JSON.stringify(await api(body)||{}))}finally{leave()}
  }catch(e){send(400,JSON.stringify({error:e.message}))}
-}).listen(8787,'127.0.0.1',()=>{
+})
+const restart=require('./bridge-restart.cjs')(server,__filename)
+restart.listen(8787,'127.0.0.1',()=>{
  const link=origin+'/#'+key
- fs.writeFileSync('.url',link+'\n',{mode:0o600})
+ if(process.argv[2]!=='--take-listener')fs.writeFileSync('.url',link+'\n',{mode:0o600})
  console.log(origin)
  if(process.argv.includes('--open'))require('child_process').spawn('termux-open-url',[link]).on('error',()=>{})
 })

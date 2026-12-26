@@ -55,3 +55,6 @@ transcripts/
 *.jsonl
 *.sock
 *.bak
+
+# Local offline speech recognition assets
+/.voice/

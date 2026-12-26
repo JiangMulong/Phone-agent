@@ -17,7 +17,9 @@ function requestCard(v,threadId){
  for(const [i,q] of (v.questions||[]).entries()){
  const group=el('div',null,'questionGroup')
  const label=el('label')
- label.append(el('strong',q.header||'问题 '+(i+1)),el('p',q.question||''))
+ const question=el('p')
+ rich(question,q.question||'')
+ label.append(el('strong',q.header||'问题 '+(i+1)),question)
  if(!q.required)label.append(el('small','选填'))
  const input=el(q.isSecret?'input':'textarea')
  if(q.isSecret)input.type='password'

@@ -4,7 +4,7 @@ function fileLink(label,target,base=''){
  if(!target||/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(target))return document.createTextNode(label)
  let file=target.split(/[?#]/)[0].replace(/:\d+(?::\d+)?$/,'')
  try{file=decodeURIComponent(file)}catch{}
- if(base&&!file.startsWith('/'))file=base+'/'+file
+ if(base&&!file.startsWith('/')&&!file.startsWith('~/'))file=base+'/'+file
  const b=el('button',label,'fileLink')
  b.title=file
  b.onclick=()=>viewFile(file)

@@ -75,9 +75,17 @@ function result(entry,action,answers){
  return v.type==='question'?{answers:values}:{action,content:values,_meta:null}
 }
 function inbox(send){
- const active=new Map(),patches=new Map()
+ const active=new Map(),patches=new Map(),retries=new Map()
+ function retrying(threadId,turnId){return !!turnId&&retries.get(threadId)===turnId}
  function receive({method,id,params:p}){
  if(!p?.threadId)return
+ // Only model progress clears a retry; a userMessage can arrive while offline.
+ if(method==='error'&&p.willRetry&&p.turnId)retries.set(p.threadId,p.turnId)
+ else if(method==='thread/closed'||method==='turn/started'||
+  (method==='turn/completed'&&retrying(p.threadId,p.turn?.id))||
+  (retrying(p.threadId,p.turnId)&&(method==='error'||method==='item/agentMessage/delta'||
+   method==='item/reasoning/textDelta'||method==='item/reasoning/summaryTextDelta'||
+   (method==='item/started'&&['agentMessage','reasoning','commandExecution','fileChange'].includes(p.item?.type)))))retries.delete(p.threadId)
  const key=JSON.stringify([p.threadId,p.turnId,p.itemId??p.item?.id])
  if(method==='item/fileChange/patchUpdated'||(method==='item/started'&&p.item?.type==='fileChange')){
  const changes=p.changes||p.item?.changes
@@ -107,6 +115,6 @@ function inbox(send){
  await send({id:entry.id,result:response})
  return {ok:true}
  }
- return {receive,list,reply}
+ return {receive,list,reply,retrying}
 }
 module.exports={inbox}

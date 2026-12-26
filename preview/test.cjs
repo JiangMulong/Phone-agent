@@ -1,7 +1,9 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
-const {preview}=require('./index.cjs')
 const root=fs.mkdtempSync(path.join(__dirname,'test-'))
+const originalHome=process.env.HOME
 try{
+ process.env.HOME=root
+ const {preview}=require('./index.cjs')
  const write=(name,s)=>fs.writeFileSync(path.join(root,name),s)
  write('文档.md','# 示例\n\n[示例](demo.html)\n\n|a|b|\n|---|---|\n|1|2|\n\n<script>bad()</script>')
  write('demo.html','<meta http-equiv=refresh content=0><style>p{color:red}</style><script>bad()</script><a href="http://example.org" onclick="bad()">text</a><iframe></iframe>')
@@ -19,5 +21,26 @@ try{
  for(const f of ['../index.cjs','link.js','.hidden.txt','big.txt','/etc/passwd'])assert.throws(()=>preview(root,f))
  const list=preview(root,'',true).entries.map(x=>x.name)
  assert(list.includes('文档.md')&&!list.includes('link.js')&&!list.includes('.hidden.txt'))
+ const project=path.join(root,'project')
+ fs.mkdirSync(project)
+ fs.mkdirSync(path.join(root,'.codex'))
+ write('.codex/AGENTS.md','# Global')
+ write('project/AGENTS.md','# Local')
+ write('.codex/other.md','hidden')
+ assert.equal(preview(project,'AGENTS.md').source,'# Local')
+ assert.equal(preview(project,'~/project/AGENTS.md').source,'# Local')
+ for(const name of ['~/.codex/AGENTS.md',path.join(root,'.codex/AGENTS.md')]){
+  const page=preview(project,name)
+  assert.equal(page.relative,'~/.codex/AGENTS.md')
+  assert.equal(page.source,'# Global')
+  assert.equal(page.nodes[0][0],'h1')
+  assert.throws(()=>preview(project,name,true))
+ }
+ assert.equal(preview(root,'.codex/AGENTS.md').source,'# Global')
+ for(const name of ['~/.codex/other.md','../.codex/AGENTS.md','~/code.js','~/.codex/sub/../AGENTS.md'])assert.throws(()=>preview(project,name))
+ assert.throws(()=>preview(project,'~/.codex',true))
+ fs.renameSync(path.join(root,'.codex'),path.join(root,'actual'))
+ fs.symlinkSync(path.join(root,'actual'),path.join(root,'.codex'))
+ assert.throws(()=>preview(project,'~/.codex/AGENTS.md'),/符号链接/)
  console.log('preview OK')
-}finally{fs.rmSync(root,{recursive:true})}
+}finally{process.env.HOME=originalHome;fs.rmSync(root,{recursive:true})}

@@ -1,6 +1,9 @@
 <!doctype html><html lang=zh-CN><meta charset=utf-8><meta name=viewport content="width=device-width,initial-scale=1,interactive-widget=resizes-content"><link rel=manifest href="/manifest.webmanifest"><link rel=icon href="/icon192.png"><meta name=theme-color content="#151515"><title>Codex · Termux</title>
 <style>
-*{box-sizing:border-box}body{color-scheme:dark;margin:auto;background:#151515;color:#eee;font:15px/1.65 system-ui;max-width:880px;height:100dvh;display:flex;flex-direction:column}header,footer,.row{display:flex;align-items:center;gap:10px}header{padding:10px;border-bottom:1px solid #303030}button,input,textarea{font:inherit;color:inherit;background:none;border:none}button{cursor:pointer;border-radius:12px;padding:7px 11px}button:active,button:hover,.active{background:#333}button:disabled{opacity:.4}b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small,#info,summary{color:#aaa;font-size:13px}#titlebox{flex:1;min-width:0}#dot{color:#62ce99}main{overflow:auto;flex:1;padding:0 18px 20px;overflow-anchor:none}.user,.agent,pre,.note{white-space:pre-wrap;overflow-wrap:anywhere}.user{margin:26px 0 18px auto;background:#303030;border-radius:20px;padding:10px 15px;max-width:88%;width:fit-content}.agent{margin:16px 0}.note{color:#ccc;margin:12px 0}details{margin:6px 0}summary{cursor:pointer}pre,code{font:13px/1.6 monospace;background:#222;padding:2px 5px;border-radius:5px}pre{padding:12px;max-height:46vh;overflow:auto}#bottom{padding:6px 12px max(10px,env(safe-area-inset-bottom))}#compose{background:#252525;border:1px solid #414141;border-radius:24px;padding:10px}textarea{resize:none;width:100%;max-height:150px;padding:4px 8px;outline:none}footer button,#back{border-radius:50%;width:38px;height:38px;padding:0;font-size:23px;background:#373737}#send{background:white;color:black;margin-left:auto}#info{padding:4px 10px}#queue{max-height:18vh;overflow:auto}#queue span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}img{display:block;border-radius:10px;max-width:100%;max-height:260px}#pics{display:flex;overflow:auto}#pics img{height:60px}#drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(88vw,360px);height:100dvh;max-height:none;padding:18px;background:#1c1c1c;color:inherit;border:0}dialog::backdrop{background:#0009}#search{background:#292929;border-radius:14px;padding:10px;width:100%;margin:18px 0}#threads button{width:100%;text-align:left;margin:4px 0}#threads small{display:block}#down{position:fixed;bottom:164px;left:calc(50% - 20px);background:#333;border:1px solid #555;border-radius:50%}#toast{color:#f6bc82;padding:0 10px;overflow-wrap:anywhere}strong{font-weight:650}
+*{box-sizing:border-box}body{color-scheme:dark;margin:auto;background:#151515;color:#eee;font:15px/1.65 system-ui;max-width:880px;height:100dvh;display:flex;flex-direction:column}header,footer,.row{display:flex;align-items:center;gap:10px}header{padding:10px;border-bottom:1px solid #303030}button,input,textarea{font:inherit;color:inherit;background:none;border:none}button{cursor:pointer;border-radius:12px;padding:7px 11px}button:active,button:hover,.active{background:#333}button:disabled{opacity:.4}b{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}small,#info,summary{color:#aaa;font-size:13px}#titlebox{flex:1;min-width:0}#dot{color:#62ce99}main{overflow:auto;flex:1;padding:0 18px 20px;overflow-anchor:none}.user,.agent,pre,.note{white-space:pre-wrap;overflow-wrap:anywhere}.user{margin:26px 0 18px auto;background:#303030;border-radius:20px;padding:10px 15px;max-width:88%;width:fit-content}.agent{margin:16px 0}.note{color:#ccc;margin:12px 0}details{margin:6px 0}summary{cursor:pointer}pre,code{font:13px/1.6 monospace;background:#222;padding:2px 5px;border-radius:5px}pre{padding:12px;max-height:46vh;overflow:auto}#bottom{padding:6px 12px max(10px,env(safe-area-inset-bottom))}#compose{background:#252525;border:1px solid #414141;border-radius:24px;padding:10px}textarea{resize:none;width:100%;max-height:150px;padding:4px 8px;outline:none}footer button,#back{border-radius:50%;width:38px;height:38px;padding:0;font-size:23px;background:#373737}#send{background:white;color:black;margin-left:auto}#info{padding:4px 10px}#queue{max-height:18vh;overflow:auto}#queue .row{gap:4px}
+#queue button{flex:none;min-height:40px;padding:6px 9px;font-size:14px}
+#queue .queueInsert{color:var(--accent);background:var(--soft);font-weight:600}
+#queue span{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}img{display:block;border-radius:10px;max-width:100%;max-height:260px}#pics{display:flex;overflow:auto}#pics img{height:60px}#drawer{position:fixed;inset:0 auto 0 0;margin:0;width:min(88vw,360px);height:100dvh;max-height:none;padding:18px;background:#1c1c1c;color:inherit;border:0}dialog::backdrop{background:#0009}#search{background:#292929;border-radius:14px;padding:10px;width:100%;margin:18px 0}#threads button{width:100%;text-align:left;margin:4px 0}#threads small{display:block}#down{position:fixed;bottom:164px;left:calc(50% - 20px);background:#333;border:1px solid #555;border-radius:50%}#toast{color:#f6bc82;padding:0 10px;overflow-wrap:anywhere}strong{font-weight:650}
 
 #model{width:auto;max-width:72%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:13px;background:none;color:#ccc;padding:0 5px;border-radius:9px}
 #picker{width:min(92%,420px);background:#202020;color:#eee;border:1px solid #454545;border-radius:22px;padding:20px}
@@ -25,7 +28,6 @@
 #tabs button{flex:1;white-space:nowrap;font-size:clamp(13px,.9rem,15px);padding:6px 2px;min-height:38px}
 #tabs #addProject{flex:1.45;width:auto;margin:0}
 #drawer #search{margin:0 0 8px;padding:7px 12px;font-size:clamp(14px,1rem,17px);border-radius:11px}
-#drawer #installTools{margin:0 0 8px}
 #drawer .projectHead{margin-top:6px}
 #drawer #newChat{font-size:14px;padding:6px 10px}
 
@@ -77,8 +79,7 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 #themes [aria-pressed=true],#doneAppearance{background:var(--accent);color:var(--surface);font-weight:600}
 #fontSize{width:100%;accent-color:var(--accent);height:38px;margin:4px 0}
 #sample{border-radius:14px;padding:14px;background:var(--soft);margin-bottom:14px}
-#sizeValue,#appearanceBtn{color:var(--accent)}
-#appearanceBtn{background:var(--soft)}
+#sizeValue{color:var(--accent)}
 [data-theme=light] body{background:#fafbf9;color:var(--ink)}
 [data-theme=light] :is(#drawer,#picker,#helpStop,#actions,#projectDialog,#compose,#down){background:white;color:var(--ink);border-color:var(--line)}
 [data-theme=light] :is(header,#threads .projectHead){border-color:var(--line)}
@@ -99,8 +100,23 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 #quickTools button{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:4px;min-width:0;min-height:56px;padding:4px 0;margin:0;color:var(--ink);background:transparent;font-size:clamp(12px,.82rem,14px);line-height:1.25;white-space:nowrap;border-radius:11px}
 #quickTools button:is(:active,:focus-visible){background:var(--surface);color:var(--accent)}
 #quickTools svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;fill:none}
-#quickTools strong{font-size:12px;line-height:20px;font-weight:750}
-#quickTools #chatDefault[aria-pressed=true]{color:var(--bad);background:var(--surface)}
+#appSettings{width:min(92vw,380px);max-height:90dvh;border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:16px;overflow-wrap:anywhere}
+#appSettings .row{justify-content:space-between;font-size:18px}
+#closeSettings{width:40px;height:40px;padding:0;background:var(--soft);border-radius:50%;font-size:23px}
+#appSettings>small{display:block;color:var(--muted);margin:12px 4px 4px}
+#appSettings>small:empty{display:none}
+#appSettings #settingsNotice{color:var(--bad)}
+.settingsGroup{border-radius:14px;background:var(--soft);margin:8px 0;overflow:hidden}
+.settingsGroup>button,.settingsGroup summary{width:100%;display:flex;align-items:center;justify-content:space-between;color:var(--ink);text-align:left;gap:10px;min-height:48px;padding:11px 14px;font-size:clamp(14px,1rem,17px);border-radius:0}
+.settingsGroup>button+button,#installTools:not([hidden])+button{border-top:1px solid var(--line)}
+.settingsGroup>button:is(:active,:focus-visible){background:var(--line)}
+#appearanceBtn::after,#skillOpen::after,#ccSettings::after,#installTools summary::after{content:"›";font-size:22px;line-height:1;color:var(--muted)}
+#installTools{margin:0}
+#installTools[open] summary::after{transform:rotate(90deg)}
+#apkTools{padding:0 14px 12px}
+#pairCode{width:100%;color:var(--accent)}
+#defaultLabel{white-space:nowrap;font-size:14px;color:var(--muted)}
+#chatDefault[aria-pressed=true] #defaultLabel{color:var(--bad)}
 @media(max-width:340px){#quickTools button{font-size:12px}#quickTools{gap:1px}#tabs button{font-size:12px}}
 #permissionDialog{background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:18px;width:min(92vw,400px);overflow-wrap:anywhere}
 #permissionDialog .row{justify-content:space-between}
@@ -108,21 +124,62 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 #permissionSelect,#permissionApply{width:100%;border:none;font:inherit;background:var(--soft);color:var(--ink);padding:10px;border-radius:12px}
 #permissionApply{background:var(--accent);color:var(--surface)}
 #permissionNotice{color:var(--accent)}
-</style><link rel="stylesheet" href="/claude.css"><link rel="stylesheet" href="/prompts.css"><link rel="stylesheet" href="/preview/viewer.css">
-<header><button id=menu aria-label="对话列表">☰</button><div id=titlebox><small id=projectTag></small><b id=title>Codex</b><small><span id=dot>●</span> <span id=sub>连接 Termux…</span></small></div><button id=create>＋ 新建</button><button id=rename>重命名</button></header>
+a.webLink{color:var(--accent);text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+#webDialog{width:min(92%,400px);background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:20px;padding:18px}
+#webDialog .row{justify-content:space-between}
+#webUrl{width:100%;padding:12px;background:var(--soft);border-radius:12px;margin:14px 0}
+#webGo{display:block;text-align:center;background:var(--accent);color:var(--surface);padding:10px;border-radius:12px;font-weight:600;text-decoration:none;margin-top:12px}
+#webGo:not([href]){opacity:.45}
+#suggestions,#skillRows{max-height:32dvh;overflow:auto;overscroll-behavior:contain;text-align:left}#skillRows{max-height:55dvh}#suggestions button,#skillRows button{height:auto;min-height:40px;text-align:left;padding:8px;white-space:normal;overflow-wrap:anywhere}#suggestions button,#skillRows div button:first-child{display:block;width:100%;flex:1}#suggestions button[aria-selected=true]{background:#609edd44}#skillRows div{display:flex;align-items:center;gap:6px}#skillPanel input{width:100%;margin:10px 0}
+#voice{flex:none;display:grid;place-items:center;background:var(--soft);color:var(--ink);margin-left:auto}
+footer #send,footer #stop{margin-left:0}
+#voiceDialog{width:min(90vw,360px);border:1px solid var(--line);border-radius:20px;background:var(--surface);color:var(--ink);padding:20px}
+#voiceDialog .row{justify-content:space-between;flex-wrap:wrap;gap:6px}
+#voiceDialog button{padding:9px 10px}
+#voiceMode:not([hidden]){display:flex;gap:4px;background:var(--soft);border-radius:14px;padding:4px;margin:12px 0}
+#voiceMode button{flex:1;padding:6px}
+#voiceMode [aria-pressed=true]{background:var(--surface);color:var(--accent);font-weight:600}
+#voiceText{color:var(--accent);background:var(--soft);font-weight:600}
+#voiceDialog p{font-size:14px;color:var(--muted)}
+#voiceSend{color:var(--surface);background:var(--accent);font-weight:600}
+.user audio{display:block;max-width:100%;height:42px}
+@media(max-width:360px){footer{gap:4px}footer #enqueue,footer #steer{padding:0 5px}}
+</style><link rel="stylesheet" href="/claude.css"><link rel="stylesheet" href="/agents.css"><link rel="stylesheet" href="/prompts.css"><link rel="stylesheet" href="/preview/viewer.css">
+<header><button id=menu aria-label="对话列表">☰</button><div id=titlebox><small id=projectTag></small><b id=title>Codex</b><small><span id=dot>●</span> <span id=sub>连接 Termux…</span></small></div><button id=create>＋ 新建</button><button id=agentOpen>子 Agent</button></header>
 <main id=log></main><button id=down hidden>↓</button>
-<section id=bottom><div id=requests aria-live=polite></div><div id=queue></div><div id=toast></div><div id=info></div><div id=bar><span id=state role=status>连接中</span><span id=clock></span><button hidden id=resume>重启对话</button></div><div id=compose><div id=pics></div><textarea id=msg rows=1 placeholder="给 Codex 发消息"></textarea>
-<footer><input hidden type=file multiple accept="image/*" id=file><button id=add aria-label="添加图片">＋</button><button id=model>模型与推理 ▾</button><button id=send aria-label="发送">↑</button><button hidden id=enqueue>排队</button><button hidden id=steer title="补充给当前任务">插入</button><button hidden id=stop aria-label="打断当前任务" title="打断当前任务"></button></footer></div></section>
-<dialog id=pairDialog style="background:var(--surface);color:var(--ink);border:0;border-radius:18px;width:min(90vw,350px)"><strong>连接本机Codex</strong><p>在已授权的 Chrome 页面打开左上角 ☰，点「生成配对码」，然后在这里输入 8 位数字。</p><input id=pinCode inputmode=numeric maxlength=8 placeholder="8 位配对码" style="width:100%;background:var(--soft);padding:10px"><button style="margin:12px 0;background:#b6f1d3;color:#10291e" id=connectApp>连接</button><small id=pairError></small></dialog>
+<section id=bottom><div id=requests aria-live=polite></div><div id=queue></div><div id=toast></div><div id=info></div><div id=bar><span id=state role=status>连接中</span><span id=clock></span><button hidden id=resume>重启对话</button></div><div id=compose><div id=pics></div><div id=suggestions hidden role=listbox aria-label="技能和命令"></div><textarea id=msg rows=1 placeholder="给 Codex 发消息"></textarea>
+<footer><input hidden type=file multiple accept="image/*" id=file><button id=add aria-label="添加图片">＋</button><button id=model>模型与推理 ▾</button><button id=voice aria-label="录制语音" title="录制语音"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></button><button id=send aria-label="发送">↑</button><button hidden id=enqueue>排队</button><button hidden id=steer title="补充给当前任务">插入</button><button hidden id=stop aria-label="打断当前任务" title="打断当前任务"></button></footer></div></section>
+<dialog id=pairDialog style="background:var(--surface);color:var(--ink);border:0;border-radius:18px;width:min(90vw,350px)"><strong>连接本机Codex</strong><p>在已授权的 Chrome 页面打开「☰ → 设置 → 安装与配对」，点「生成配对码」，然后在这里输入 8 位数字。</p><input id=pinCode inputmode=numeric maxlength=8 placeholder="8 位配对码" style="width:100%;background:var(--soft);padding:10px"><button style="margin:12px 0;background:#b6f1d3;color:#10291e" id=connectApp>连接</button><small id=pairError></small></dialog>
 <template id=codexIcon><svg class="engineIcon codex" role="img" aria-label="Codex" viewBox="0 0 20 20"><title>Codex</title><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="m5 6 4 4-4 4m5-1h5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
+<template id=antigravityIcon><svg class="engineIcon" role="img" aria-label="Antigravity" viewBox="0 0 20 20"><path d="M2 16Q6 15 9 5Q10 2 11 5Q14 15 18 16" fill="none" stroke="#639af8" stroke-width="3" stroke-linecap="round"/></svg></template>
 <template id=claudeIcon><svg class="engineIcon claude" role="img" aria-label="Claude Code" viewBox="0 0 20 20"><title>Claude Code</title><path d="M10 1v18M1 10h18M5.5 2.2l9 15.6M2.2 5.5l15.6 9M14.5 2.2l-9 15.6M17.8 5.5l-15.6 9" stroke="currentColor" stroke-linecap="round" stroke-width="2.1"/></svg></template>
-<dialog id=drawer><div class=row><strong id=appName style="flex:1;font-size:17px">Codex</strong><button id=newChat>＋ 新建</button><button id=back>×</button></div><div id=quickTools role=group aria-label="常用操作">
-<button id="appearanceBtn" aria-label="外观与字号" title="外观与字号"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 0 0 18Z" fill="currentColor"/></svg><span>外观</span></button>
-<button id="reloadUI" aria-label="刷新界面" title="刷新界面"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1.4 7M20 4v6h-6"/></svg><span>刷新</span></button>
-<button id="chatDefault" aria-label="新对话默认 YOLO" title="新对话默认 YOLO"><strong aria-hidden="true">YOLO</strong><span id=defaultLabel>默认…</span></button>
+<dialog id=drawer><div class=row><strong id=appName style="flex:1;font-size:17px">Codex</strong><button id=newChat>＋ 新建</button><button id=back aria-label="关闭侧边栏">×</button></div><div id=quickTools role=group aria-label="常用操作">
 <button id="files" aria-label="浏览工作目录文件" title="浏览工作目录文件"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z M3 10h18"/></svg><span>文件</span></button>
+<button id="webOpen" aria-label="打开网页"><svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg><span>网页</span></button>
+<button id="reloadUI" aria-label="刷新界面" title="刷新界面"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20 10a8 8 0 1 0-1.4 7M20 4v6h-6"/></svg><span>刷新</span></button>
+<button id=openSettings aria-haspopup=dialog aria-controls=appSettings><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h4m4 0h8M4 17h8m4 0h4"/><circle cx="10" cy="7" r="2.3"/><circle cx="14" cy="17" r="2.3"/></svg><span>设置</span></button>
 </div>
-<button id=ccSettings>Claude Code · API 设置</button><details id=installTools><summary>安装与配对</summary><div id=apkTools><a style="display:block;text-align:center;border-radius:12px;background:#b6f1d3;color:#10291e;padding:10px;margin:10px 0;font-weight:600;text-decoration:none" href="/Codex.apk" download>下载独立应用 APK</a><button id=pairCode>生成配对码</button><small style="display:block" id=pairNote></small></div></details><input id=search placeholder="搜索对话"><div class=row id=tabs><button id=recent class=active>对话</button><button id=saved>已归档</button><button id=addProject>＋ 新建项目</button></div><small id=feedback role=status></small><small id=listNotice role=status></small><div id=threads></div></dialog>
+<input id=search placeholder="搜索对话"><div class=row id=tabs><button id=recent class=active>对话</button><button id=saved>已归档</button><button id=addProject>＋ 新建项目</button></div><small id=feedback role=status></small><small id=listNotice role=status></small><div id=threads></div></dialog>
+<dialog id=appSettings aria-labelledby=settingsTitle>
+<div class=row><strong id=settingsTitle>设置</strong><button id=closeSettings aria-label="关闭设置">×</button></div>
+<div class=settingsGroup>
+<button id=appearanceBtn>外观与字号</button>
+<button id=skillOpen>技能与命令</button>
+<button id=ccSettings>Claude Code · API 设置</button>
+</div>
+<small id=defaultScope></small>
+<div class=settingsGroup>
+<button id=chatDefault aria-describedby=defaultScope><span>新对话默认 YOLO</span><strong id=defaultLabel>读取中</strong></button>
+</div>
+<small id=settingsNotice role=status></small>
+<small>本机服务</small>
+<div class=settingsGroup>
+<details id=installTools><summary>安装与配对</summary><div id=apkTools><a style="display:block;text-align:center;border-radius:12px;background:#b6f1d3;color:#10291e;padding:10px;margin:10px 0;font-weight:600;text-decoration:none" href="/Codex.apk" download>下载独立应用 APK</a><button id=pairCode>生成配对码</button><small style="display:block" id=pairNote></small></div></details>
+<button id=restartBridge>重启桥接</button>
+</div>
+<small id=restartNotice role=status></small>
+</dialog>
+<dialog id=skillPanel><div class=row><strong style="flex:1">技能与命令</strong><button id=skillRefresh>刷新</button><button id=skillClose>关闭</button></div><input id=skillFilter placeholder="搜索名称或说明"><small>点名称插入。自建共享目录：~/.phone-agent/skills/名称/SKILL.md。隐藏只影响本机候选列表。仅使用可信技能。</small><div id=skillRows></div></dialog>
 <dialog id=projectDialog>
 <div class=row><strong id=projLabel></strong><button id=projClose>关闭</button></div>
 <input id=projName placeholder="项目名称" maxlength=80><small id=projRoot></small>
@@ -136,13 +193,14 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 <small id=newProject></small>
 <div id=newEngines>
 <button id=newCodex>Codex<small id=codexDefault></small></button>
+<button id=newAntigravity>Antigravity<small id=antigravityDefault></small></button>
 <button id=newClaude>Claude Code<small id=claudeDefault></small></button>
 </div>
 <small id=newNotice role=status></small>
 </dialog>
 <dialog id=picker><div class=row><strong>模型与推理强度</strong><button id=dismiss>关闭</button></div>
-<button id=ccSetup>Claude Code · API 设置</button>
-<small id=actual></small><fieldset id=fields><label>模型<select id=modelSelect></select></label><label>推理强度<select id=effortSelect></select></label><small id=hint></small><div id=connection></div><pre id=cmd></pre><div class=row><button id=discard>撤销待应用</button><button id=apply>应用设置</button></div></fieldset><small id=notice></small></dialog>
+<button id=ccSetup>Claude Code · API 设置</button><button id=refreshModels hidden>刷新模型</button>
+<small id=actual></small><fieldset id=fields><label>模型<select id=modelSelect></select></label><label id=agyLabel hidden>自定义模型 ID（可选）<input id=agyModel maxlength=128 placeholder="留空使用上方选择" autocomplete=off></label><label id=mainLabel hidden>主模型<select id=mainSelect></select></label><label>推理强度<select id=effortSelect></select></label><small id=hint></small><div id=connection></div><pre id=cmd></pre><div class=row><button id=discard>撤销待应用</button><button id=apply>应用设置</button></div></fieldset><small id=notice></small></dialog>
 <dialog id=helpStop><strong>当前是独立 CLI，无法从网页打断</strong><p>本次没有发送打断请求。请在 Termux 退出当前 Codex，然后执行以下命令恢复此会话。以后可直接点「打断」。</p><pre id=helpCmd></pre><button id=closeHelp>知道了</button></dialog>
 <dialog id=appearance aria-labelledby=appearanceTitle>
 <div class=row><strong id=appearanceTitle>外观与字号</strong><button id=doneAppearance>完成</button></div>
@@ -158,6 +216,26 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 <select id=permissionSelect aria-label="下一轮权限"></select>
 <p id=permissionHint></p><small>仅影响该对话后续轮次。退出 YOLO 时恢复按需审批。新对话默认值请在侧边栏单独切换。</small>
 <p id=permissionNotice role=status></p><button id=permissionApply>应用权限</button></dialog>
+<dialog id=agentPanel aria-labelledby=agentTitle>
+<div class=row><strong id=agentTitle>子 Agent 管理</strong><button id=agentClose>关闭</button></div>
+<div class=row><small id=agentCount></small><label><input id=agentActive type=checkbox> 只看运行中</label></div>
+<section id=agentList></section>
+<div class=row><strong id=agentTarget></strong><button hidden id=agentReset>取消追加</button></div>
+<textarea id=agentTask rows=3 maxlength=16000 placeholder="描述要交给子 Agent 的任务" aria-label="子任务内容"></textarea>
+<small id=agentHint></small><small id=agentNotice role=status></small>
+<button id=agentSubmit>派发任务</button>
+</dialog>
+<dialog id=voiceDialog aria-label="语音消息">
+<strong id=voiceStatus>正在准备…</strong>
+<p id=voiceHint>最长 60 秒。中文在本机识别。</p>
+<div id=voiceMode hidden role=group aria-label="任务运行时的发送方式"><button id=voiceQueue aria-pressed=true>排队</button><button id=voiceSteer aria-pressed=false>插入</button></div>
+<div class=row><button id=voiceCancel>取消</button><button id=voiceRetry hidden>重试录音</button><button id=voiceText>转文字发送</button><button id=voiceSend hidden>发送原音</button></div>
+</dialog>
+<dialog id=webDialog aria-labelledby=webTitle>
+<div class=row><strong id=webTitle>打开网页</strong><button id=webClose>取消</button></div>
+<input id=webUrl type=url inputmode=url aria-label="网址" placeholder="输入或粘贴网址" autocomplete=off autocapitalize=none spellcheck=false>
+<small id=webHint role=status></small><a id=webGo>打开</a>
+</dialog>
 <dialog id=viewer aria-labelledby=fileName>
 <div class=row><button id=fileBack>‹ 返回</button><button id=fileMode>源码</button><button id=fileReload>刷新</button><button id=fileClose>关闭</button></div>
 <strong id=fileName></strong><small id=fileInfo role=status></small>
@@ -165,8 +243,9 @@ small,#info,#threads .meta,#model,#steer,#enqueue{font-size:clamp(12px,.87rem,15
 </dialog>
 <dialog id=ccConfig aria-labelledby=ccConfigTitle>
 <div class=row><strong id=ccConfigTitle>Claude Code · API 设置</strong><button id=ccCancel>关闭</button></div>
+<label id=ccBackendLabel>接口类型<select id=ccBackend><option value=anthropic>DeepSeek / Anthropic</option><option value=openai>OpenAI · 官方或兼容接口</option></select></label>
 <label>API 基础地址<input type=url id=ccUrl spellcheck=false autocomplete=off></label>
-<small>仅支持兼容 Anthropic Messages 的 HTTPS 接口。对话与工具读取的内容会发往此地址。</small>
+<small><span id=ccProtocol></span>对话与工具读取的内容会发往此地址。</small>
 <label>模型<input id=ccModel list=ccChoices spellcheck=false autocomplete=off></label>
 <datalist id=ccChoices><option value="deepseek-flash[1m]"><option value="deepseek-v4-pro"></datalist>
 <label>API Key<input id=ccKey type=password autocomplete=new-password spellcheck=false></label>
@@ -199,13 +278,22 @@ systemLight.addEventListener('change',()=>{if(mode==='system')applyAppearance()}
 applyAppearance()
 function displayDefault(v){
  const enabled=v.defaultMode==='yolo'
- $('defaultLabel').textContent=enabled?'默认开':'默认关'
+ $('defaultLabel').textContent=enabled?'已开启':'已关闭'
  $('chatDefault').title='新对话默认 YOLO · '+(enabled?'已开':'已关')
  $('chatDefault').setAttribute('aria-pressed',String(enabled))
 }
+$('openSettings').onclick=()=>{
+ $('settingsNotice').textContent=''
+ $('defaultScope').textContent=providerNames[engine]+' · 仅影响新对话'
+ $('defaultLabel').textContent='读取中'
+ $('chatDefault').removeAttribute('aria-pressed')
+ $('appSettings').showModal()
+ loadDefault()
+}
+$('closeSettings').onclick=()=>$('appSettings').close()
 async function loadDefault(){
  const provider=engine
- try{const v=await api('chatDefault');if(provider===engine)displayDefault(v)}catch(e){$('feedback').textContent=e.message}
+ try{const v=await api('chatDefault');if(provider===engine)displayDefault(v)}catch(e){$('settingsNotice').textContent=e.message}
 }
 $('chatDefault').onclick=async()=>{
  if(pending)return
@@ -215,10 +303,10 @@ $('chatDefault').onclick=async()=>{
  const {defaultMode}=await api('chatDefault')
  if(provider!==engine||pending)return
  const profile=defaultMode==='yolo'?'native':'yolo'
- if(!confirm(engine==='claude'?(profile==='yolo'?'新 Claude 对话将默认允许命令和编辑，可能访问网络。确认开启？':'恢复 Claude 按需审批？'):profile==='yolo'?'以后在 Chrome 和 APK 新建的 Codex 对话都将默认完全访问，可直接修改项目外文件和联网，无需常规审批。确认开启 YOLO？':'恢复 Codex 原生默认权限？现有对话不变。'))return
+ if(!confirm(engine==='antigravity'?(profile==='yolo'?'新 Antigravity 对话将自动批准所有工具、写入和命令。仅在可信项目启用，确认？':'恢复 Antigravity 默认权限？'):engine==='claude'?(profile==='yolo'?'新 Claude 对话将默认允许命令和编辑，可能访问网络。确认开启？':'恢复 Claude 按需审批？'):profile==='yolo'?'以后在 Chrome 和 APK 新建的 Codex 对话都将默认完全访问，可直接修改项目外文件和联网，无需常规审批。确认开启 YOLO？':'恢复 Codex 原生默认权限？现有对话不变。'))return
  const result=await api('setChatDefault',{profile,confirmId:profile},provider)
  if(provider===engine)displayDefault(result)
- }catch(e){$('feedback').textContent=e.message}
+ }catch(e){$('settingsNotice').textContent=e.message}
  finally{button.disabled=false}
 }
 const permissionDialog=$('permissionDialog'),permissionSelect=$('permissionSelect')
@@ -227,11 +315,13 @@ const permissionHints={ask:'读取直接执行，编辑文件与命令按需审�
 let permissionTarget,permissionCurrent='',permissionVersion=0
 function showPermission(v){
  permissionCurrent=v.profile
+ const agy=permissionTarget.provider==='antigravity'
+ const label=key=>agy&&key==='ask'?'CLI 默认规则':profileNames[key]
  const reviewer=({user:'由你审批',auto_review:'自动审核'})[v.reviewer]||v.reviewer||'未知'
  const policy=typeof v.approval==='object'?'分类审批':({'on-request':'按需申请',never:'不申请',untrusted:'不受信任时申请'})[v.approval]||'未知'
  const network=v.network===true?'允许':v.network===false?'受限':'由环境管理'
- $('permissionNow').textContent='当前 · '+(profileNames[v.profile]||v.profile||v.mode)+'\n工作目录 · '+shortPath(v.cwd)+'\n网络 · '+network+'\n审批 · '+(v.approval==='never'?'免常规审批':policy+' / '+reviewer)+(v.roots?.length?'\n额外可写目录 · '+v.roots.map(shortPath).join('、'):'')
- permissionSelect.replaceChildren(new Option('选择权限',''),...v.allowed.map(key=>new Option(profileNames[key],key)))
+ $('permissionNow').textContent='当前 · '+(label(v.profile)||v.profile||v.mode)+'\n工作目录 · '+shortPath(v.cwd)+'\n网络 · '+network+'\n审批 · '+(v.approval==='never'?'免常规审批':agy?'不支持手机交互审批':policy+' / '+reviewer)+(v.roots?.length?'\n额外可写目录 · '+v.roots.map(shortPath).join('、'):'')
+ permissionSelect.replaceChildren(new Option('选择权限',''),...v.allowed.map(key=>new Option(label(key),key)))
  permissionSelect.value=v.allowed.includes(v.profile)?v.profile:''
  permissionSelect.disabled=false
  permissionSelect.onchange()
@@ -260,7 +350,7 @@ $('permissionClose').onclick=()=>permissionDialog.close()
 $('permissionApply').onclick=async()=>{
  const target=permissionTarget,profile=permissionSelect.value,version=permissionVersion
  if(!target||target!==selected||target.archived){$('permissionNotice').textContent='当前对话已切换，请重新打开';return}
- if(!confirm('将「'+$('permissionName').textContent+'」从下一轮起设为「'+profileNames[profile]+'」？\n'+permissionText(profile,target.provider)))return
+ if(!confirm('将「'+$('permissionName').textContent+'」从下一轮起设为「'+(target.provider==='antigravity'&&profile==='ask'?'CLI 默认规则':profileNames[profile])+'」？\n'+permissionText(profile,target.provider)))return
  if(target.provider==='codex'&&(profile===':danger-full-access'||profile==='yolo')&&!confirm('完全访问会解除 Codex 的沙箱限制。确认允许访问项目以外的文件和网络？'))return
  permissionSelect.disabled=$('permissionApply').disabled=true
  $('permissionNotice').textContent='正在更新…'
@@ -276,6 +366,33 @@ $('installTools').hidden=nativeApp
 $('reloadUI').onclick=()=>{
  if((drafts.size||msg.value||images.length)&&!confirm('刷新会清空本页所有未发送的草稿和附件，继续？'))return
  location.reload()
+}
+$('restartBridge').onclick=async()=>{
+ const button=$('restartBridge'),notice=$('restartNotice')
+ if(pending||button.disabled)return
+ button.disabled=true;notice.textContent='正在检查服务…'
+ try{
+  const {instance,active,switching,persistent}=await api('bridgeStatus',{id:''},'codex')
+  if(!instance)throw Error('旧版桥接，请先在 Termux 手动重启一次')
+  if(switching)throw Error('正在重启，请稍后重试')
+  if(!persistent&&active)throw Error('旧版桥接无法保留任务，请等 '+active+' 个 Claude Code / Antigravity 任务结束后再重启。')
+  const impact=persistent?'三个引擎的任务会继续运行。Claude Code 和 Antigravity 会保留待处理请求和排队消息。':'Codex 后台会继续运行。当前没有 Claude Code / Antigravity 任务。'
+  if(!confirm('重启本机桥接？\n'+impact+'\n所有页面会短暂重连，未使用的配对码会失效。')){notice.textContent='';return}
+  notice.textContent='正在重启…'
+  await api('bridgeRestart',{id:'',confirmId:instance},'codex')
+  for(let i=0;i<20;i++){
+   await new Promise(r=>setTimeout(r,350))
+   let next
+   try{next=await api('bridgeStatus',{id:''},'codex')}catch{continue}
+   if(next.instance&&next.instance!==instance){
+    clearTimeout(expiryTimer);$('pairNote').textContent=''
+    notice.textContent='桥接已重启。如有网页更新，请保存草稿后点「刷新」。'
+    rev='';poll();refreshStatuses();return
+   }
+  }
+  throw Error('未确认重启，请在 Termux 检查服务')
+ }catch(e){notice.textContent=['无效操作','未知操作'].includes(e.message)||e.message.includes('会话不存在')?'旧版桥接，请先在 Termux 手动重启一次':e.message}
+ finally{button.disabled=false}
 }
 let expiryTimer
 $('pairCode').onclick=async()=>{
@@ -299,31 +416,89 @@ if(!nativeApp&&'serviceWorker' in navigator)navigator.serviceWorker.register('/s
 if(/^#[a-f0-9]{64}$/.test(location.hash)){localStorage.bridge=location.hash.slice(1);history.replaceState(null,'','/')}
 let follow=true,id='',rev='',data,images=[],pending=false,loading=false,pins=JSON.parse(localStorage.pins||'[]')
 const log=$('log'),msg=$('msg')
-let engine=localStorage.chatEngine==='claude'?'claude':'codex'
+let engine=['claude','antigravity'].includes(localStorage.chatEngine)?localStorage.chatEngine:'codex'
 async function api(op,body={},provider=engine){
  const request={id,op,...body}
- const useClaude=provider==='claude'&&!['folders','projectCreate','projectRename','projectRemove','pairCode'].includes(op)
- const r=await fetch('/',{signal:AbortSignal.timeout(op==='sidebar'?5500:op==='read'?10000:35000),method:'POST',headers:{'X-Mobile':'1',Authorization:localStorage.bridge||''},body:JSON.stringify(useClaude?{op:"claude",claude:request}:request)})
+ const nested=provider!=='codex'&&!['voiceText','folders','projectCreate','projectRename','projectRemove','pairCode'].includes(op)
+ const r=await fetch('/',{signal:AbortSignal.timeout(op==='voiceText'?65000:op==='sidebar'?5500:op==='read'?10000:35000),method:'POST',headers:{'X-Mobile':'1',Authorization:localStorage.bridge||''},body:JSON.stringify(nested?{op:provider,[provider]:request}:request)})
  const v=await r.json();if(r.status===403&&nativeApp&&!$('pairDialog').open)$('pairDialog').showModal()
  if(!r.ok)throw Error(v.error);return v
 }
 function warn(e){$('toast').textContent=e.message||e}
+function attachment(x){
+ if(!x.audio)return picture(x.src)
+ const player=el('audio')
+ player.controls=true;player.preload='metadata';player.src=x.audio
+ return player
+}
 function picture(src){const i=el('img');i.src=src;return i}
+function webAddress(value){
+ if(!/^https?:\/\//i.test(value)||/[\s\\]/.test(value))return
+ try{
+ const u=new URL(value)
+ if(!u.username&&!u.password&&u.origin!==location.origin)return u
+ }catch{}
+}
+function setWebLink(a,url){
+ a.href=url.href;a.rel='noopener noreferrer';a.referrerPolicy='no-referrer'
+ if(!nativeApp)a.target='_blank'
+ a.onclick=e=>{
+ if(nativeApp&&!navigator.userAgent.includes('WebTabs/1')){
+ e.preventDefault();alert('请在 Chrome 的「安装与配对」下载新版 APK，覆盖安装后即可打开网页。')
+ }else if(a.id==='webGo'){
+ $('webDialog').close();$('drawer').close()
+ }
+ }
+}
+function webLink(label,value){
+ const url=webAddress(value)
+ if(!url)return document.createTextNode(label)
+ const a=el('a',label,'webLink')
+ setWebLink(a,url)
+ a.title=url.href
+ if(label!==value)a.append(el('small',' ↗ '+url.host))
+ return a
+}
+function appendUrls(parent,text){
+ const pattern=/https?:\/\/[^\s<>"'`，。！？、；：（）【】]+/gi
+ let pos=0
+ for(const match of text.matchAll(pattern)){
+ const value=match[0].replace(/[.,!?:;)\]]+$/,'')
+ parent.append(text.slice(pos,match.index),webLink(value,value))
+ pos=match.index+value.length
+ }
+ parent.append(text.slice(pos))
+}
+const webUrl=$('webUrl'),webGo=$('webGo')
+$('webOpen').onclick=()=>{
+ webUrl.value='';webUrl.oninput();$('webDialog').showModal();webUrl.focus()
+}
+$('webClose').onclick=()=>$('webDialog').close()
+webUrl.oninput=()=>{
+ const value=webUrl.value.trim()
+ const url=webAddress(/^[a-z][\w+.-]*:/i.test(value)&&!/^localhost:\d/i.test(value)?value:'https://'+value)
+ if(url)setWebLink(webGo,url)
+ else webGo.removeAttribute('href')
+ $('webHint').textContent=url?'即将访问 '+url.origin:value?'请填写有效的 HTTP 或 HTTPS 网址':'省略协议时使用 HTTPS'
+}
+webUrl.onkeydown=e=>{if(e.key==='Enter'&&webGo.hasAttribute('href'))webGo.click()}
 function rich(e,s){
  for(const t of s.split(/(\[[^\]\n]+\]\([^)\n]+\)|```[\s\S]*?```|\*\*[^*]+\*\*|`[^`\n]+`)/g)){
  const link=t.match(/^\[([^\]\n]+)\]\(([^)\n]+)\)$/)
- if(link&&!/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(link[2]))e.append(fileLink(link[1],link[2]))
+ if(link&&/^https?:/i.test(link[2]))e.append(webLink(link[1],link[2]))
+ else if(link&&!/^(?:[a-z][a-z0-9+.-]*:|\/\/|#)/i.test(link[2]))e.append(fileLink(link[1],link[2]))
  else if(t.startsWith('```'))e.append(el('pre',t.slice(3,-3).replace(/^\w*\n/,'')))
- else if(t.startsWith('**'))e.append(el('strong',t.slice(2,-2)))
+ else if(t.startsWith('**')){const strong=el('strong');appendUrls(strong,t.slice(2,-2));e.append(strong)}
  else if(t.startsWith('`')){
  const name=t.slice(1,-1)
- e.append(/^[^\s<>]+\.(md|markdown|html?|css|js|mjs|cjs|ts|tsx|jsx|py|java|xml|json|sh|txt|png|jpe?g|webp|gif|csv|ya?ml)$/i.test(name)?fileLink(name,name):el('code',name))
+ if(webAddress(name))e.append(webLink(name,name))
+ else e.append(/^[^\s<>]+\.(md|markdown|html?|css|js|mjs|cjs|ts|tsx|jsx|py|java|xml|json|sh|txt|png|jpe?g|webp|gif|csv|ya?ml)$/i.test(name)?fileLink(name,name):el('code',name))
  }
- else e.append(t)
+ else appendUrls(e,t)
  }}
 let archived=false,archiveRows=[],selected,epoch=0
 const labels={running:'运行中',approval:'等待确认',input:'等待输入',done:'已完成',idle:'空闲',failed:'执行失败',stopped:'已打断',offline:'已离线',error:'服务异常',unknown:'状态未知',checking:'查询中'}
-const providers=['codex','claude'],providerNames={codex:'Codex',claude:'Claude Code'}
+const providers=['codex','claude','antigravity'],providerNames={codex:'Codex',claude:'Claude Code',antigravity:'Antigravity'}
 const chatKey=t=>t.provider+':'+t.id
 const isCurrent=t=>t.provider===engine&&t.id===id
 const isPinned=t=>pins.includes(chatKey(t))||pins.includes(t.id)
@@ -508,7 +683,7 @@ $('moveChat').onclick=async()=>{
  if(pending)return
  const t=selected,projectId=$('destination').value
  const p=data?.projects.find(x=>x.id===projectId)
- if(!confirm('将「'+t.title.slice(0,60)+'」移到「'+(p?.name||'普通对话')+'」？后续工作目录将切换到 '+(p?shortPath(p.path):t.provider==='claude'?'~/Claude':'~')+'。保留历史，不搬动文件。离线对话会重新连接。'))return
+ if(!confirm('将「'+t.title.slice(0,60)+'」移到「'+(p?.name||'普通对话')+'」？后续工作目录将切换到 '+(p?shortPath(p.path):t.provider==='claude'?'~/Claude':t.provider==='antigravity'?'~/Antigravity':'~')+'。保留历史，不搬动文件。离线对话会重新连接。'))return
  pending=true;$('issue').textContent='正在移动…'
  try{
  await api('projectMove',{id:t.id,projectId},t.provider)
@@ -591,18 +766,19 @@ function list(){
 function render(v){
  snapshots[engine]=v.threads
  renderRequests(v)
+ window.renderAgents?.()
  const currentRow=v.threads.find(x=>x.id===id)
  const project=v.projects.find(p=>p.id===currentRow?.projectId)
  $('projectTag').textContent=currentRow?(project?.name||'普通对话')+' · '+shortPath(currentRow.cwd):''
  if(!id){
- $('model').textContent=(engine==='claude'?'Claude Code':'Codex')+' · 模型与推理 ▾'
+ $('model').textContent=providerNames[engine]+' · 模型与推理 ▾'
  $('title').textContent='选择对话'
  log.replaceChildren(el('p','没有在线对话。点右上角「新建」，或从左上角选择历史对话后点「重启对话」。'))
  $('queue').replaceChildren();list();return
  }
  const t=v.threads.find(t=>t.id===id),busy=v.turn?.status==='inProgress'
  $('title').textContent=t.title;$('sub').textContent='Termux · '+(busy?'执行中':v.turn?.status==='interrupted'?'已中断':'已连接')
- $('model').textContent=(engine==='claude'?'Claude · ':'')+(t.next?'待应用 · ':'')+((t.next||t).model||'Codex')+' · '+levelName((t.next||t).effort)+' ▾'
+ $('model').textContent=(engine==='antigravity'?'Antigravity · ':engine==='claude'?(t.tiered?(t.backend==='openai'?'全 OpenAI · 分级 · ':'全 DeepSeek · 分级 · '):(v.backend==='openai'?'OpenAI · ':'Claude · ')):'')+(t.next?'待应用 · ':'')+((t.next||t).model||'Codex')+' · '+levelName((t.next||t).effort)+' ▾'
  if(!t.next&&$('toast').textContent.startsWith('设置待应用'))warn('')
  $('info').textContent=busy?'正在处理':v.queue.length?'等待 CLI 取出消息，请保持该会话打开':'发送到已有会话 · '+t.cwd.split('/').pop()
  const follow=!log.children.length||$("down").hidden
@@ -610,7 +786,7 @@ function render(v){
  const frag=document.createDocumentFragment()
  v.items.forEach(([type,a,b,status,ms,files],n)=>{
  let e=el('div',null,type)
- if(type==='user')a.forEach(x=>e.append(typeof x==='string'?x:picture(x.src)))
+ if(type==='user')a.forEach(x=>typeof x==='string'?appendUrls(e,x):e.append(attachment(x)))
  else if(type==='agent'){if(b==='commentary')e.className='note';rich(e,a)}
  else{e=el('details');e.dataset.n=n;e.open=opened.has(String(n));e.append(el('summary',a+(status==='failed'?' · 失败':status==='inProgress'?' · 运行中':status==='completed'?' · 完成':'')+(ms!=null?' · '+(ms/1000).toFixed(1)+'s':'')))
  if(files)for(const path of files)e.append(fileLink(path,path),el('br'))
@@ -619,12 +795,12 @@ function render(v){
  })
  const pos=log.scrollTop;log.replaceChildren(frag);log.scrollTop=follow?log.scrollHeight:pos
  $('queue').replaceChildren()
- if(engine==='claude'&&v.queuePaused){
+ if(engine!=='codex'&&v.queuePaused){
  const controls=el('div',null,'row')
  for(const [op,label] of [['queueResume','继续队列'],['queueClear','清空队列']]){
  const button=el('button',label)
  button.onclick=async()=>{
- if(pending||id!==v.threadId||engine!=='claude')return
+ if(pending||id!==v.threadId||engine==='codex')return
  if(op==='queueClear'&&!confirm('清空这 '+v.queue.length+' 条排队消息？'))return
  pending=true;updateBar()
  try{await api(op,{qid:v.queue[0][0]});warn('')}
@@ -635,9 +811,33 @@ function render(v){
  }
  $('queue').append(controls)
  }
- for(const [qid,p] of v.queue){const row=el('div',null,'row'),cancel=el('button','撤回')
- cancel.onclick=()=>api('cancel',{qid}).then(()=>poll()).catch(warn)
- row.append(el('span','排队中 · '+p.map(x=>typeof x==='string'?x:'[图片]').join('')),cancel);$('queue').append(row)}
+ const owner=engine,turnId=v.turn?.turn_id
+ for(const [index,[qid,p]] of v.queue.entries()){
+  const row=el('div',null,'row'),cancel=el('button','撤回')
+  const summary=p.map(x=>typeof x==='string'?x:x.audio?'[语音]':'[图片]').join('')
+  row.append(el('span','排队中 · '+summary))
+  async function act(op){
+   if(pending||id!==v.threadId||engine!==owner)return
+   if(op==='queueSteer'&&data?.turn?.turn_id!==turnId)return warn('当前任务已变化，请刷新后重试')
+   pending=true;updateBar()
+   try{
+    await api(op,{id:v.threadId,qid,turnId},owner)
+    if(engine!==owner||id!==v.threadId)return
+    warn(op==='cancel'?'已撤回':owner==='antigravity'?'已移到队首，当前任务完成后发送':'已提交给当前任务')
+   }catch(e){if(engine===owner&&id===v.threadId)warn(e.name==='TimeoutError'?'未收到确认，请先核对队列和对话':e)}
+   finally{pending=false;updateBar();poll()}
+  }
+  if(busy&&turnId&&t?.shared&&!v.queuePaused){
+   const agy=owner==='antigravity'
+   const insert=el('button',agy?(index?'移到队首':'已在队首'):'插入','queueInsert')
+   insert.disabled=agy&&!index
+   if(insert.disabled)insert.dataset.first='1'
+   insert.onclick=()=>act('queueSteer')
+   row.append(insert)
+  }
+  cancel.onclick=()=>act('cancel')
+  row.append(cancel);$('queue').append(row)
+ }
  list()
 }
 let heartbeat=0,stopping='',stopDeadline=0,failed=false
@@ -646,6 +846,7 @@ function elapsed(ms){
  return (n>=3600?Math.floor(n/3600)+'h ':'')+Math.floor(n%3600/60)+'m '+String(n%60).padStart(2,'0')+'s'
 }
 function updateBar(){
+ if($('agentPanel').open)window.renderAgents?.()
  const t=data?.threads.find(x=>x.id===id),turn=data?.turn
  if(id!==data?.threadId&&requestArea.children.length)renderRequests(null)
  const offline=failed||(heartbeat&&Date.now()-heartbeat>6500)
@@ -659,19 +860,28 @@ function updateBar(){
  $('resume').hidden=!(same&&lost&&!offline)
  $('resume').disabled=$('create').disabled=!!pending
  $('send').disabled=!!(pending||lost||!same||!rev||data?.queuePaused)
+ $('voice').disabled=$('send').disabled
  $('state').textContent=!id&&data&&!offline?'未选择对话':state
  $('clock').textContent=!lost&&same&&Number.isFinite(ms)?'('+elapsed(ms)+')':''
  $('bar').className=lost?'lost':active?'working':''
  $('send').hidden=!!active
  $('enqueue').hidden=!active||(!msg.value.trim()&&!images.length)
  $('enqueue').disabled=$('send').disabled
- $('steer').hidden=$('enqueue').hidden||!t?.shared
+ $('steer').hidden=engine==='antigravity'||$('enqueue').hidden||!t?.shared
  $('steer').disabled=$('send').disabled||!!stoppingNow||!turn?.turn_id||t?.health?.type!=='active'
+ for(const button of $('queue').querySelectorAll('button')){
+  button.disabled=!!(pending||lost||!same||button.dataset.first||button.classList.contains('queueInsert')&&(!active||stoppingNow||turn.retrying))
+ }
  $('stop').hidden=!active
  $('stop').disabled=!!stoppingNow
  $('stop').setAttribute('aria-busy',String(!!stoppingNow))
  $('dot').style.color=lost?'var(--bad)':same?'var(--good)':'var(--muted)'
  $('sub').textContent=offline?'网页连接中断 · 自动重连中':!id&&data?'暂无在线对话':!same?'连接 Termux…':lost?'CLI 未连接':t.shared?'Termux · 已共享':t.online?'Termux · 独立 CLI':'Termux · 状态未知'
+ if(engine==='antigravity'&&same&&!offline){
+ $('sub').textContent='Antigravity · '+state
+ $('info').textContent=active?'运行中，可排队或打断':data.queuePaused?'队列已暂停，请先继续、撤回或清空':'使用 Termux 中的 agy 登录。无法交互审批的工具将被拒绝。'
+ return
+ }
  if(engine==='claude'&&same&&!offline){
  $('sub').textContent='Claude Code · '+state
  $('info').textContent=!data.configured?'请打开模型菜单填写 API Key':data.endpointChanged?'API 地址已更换，请新建对话':waiting?'请处理上方请求':active?'插入由 Claude 在可用时处理，排队将在本轮结束后发送':data.queue.length?'队列已暂停，请先继续、撤回或清空':''
@@ -679,6 +889,10 @@ function updateBar(){
  }
  if(lost)$('info').textContent=offline?'正在重试连接本机服务':'点「重启对话」继续聊天'
  else if(!same)$('info').textContent=''
+ else if(active&&turn.retrying&&!waiting&&!stoppingNow&&!requestArea.children.length){
+ $('state').textContent='重试中'
+ $('info').textContent='Codex 正在重试模型请求，请检查网络，勿重复发送'
+ }
  else if(same)$('info').textContent=requestArea.children.length?'请在上方卡片中处理请求':waiting?'尚未收到请求详情，请检查原终端':active?(t.shared?'插入补充到当前任务，排队留到下一轮':'独立 CLI 仅支持排队'):data.queue.length?'等待 CLI 取出消息':''
 }
 $('stop').onclick=async()=>{
@@ -712,17 +926,16 @@ async function poll(){
  heartbeat=Date.now();failed=false;if(!v.same){if(id!==v.threadId)log.replaceChildren();id=v.threadId;data=v;render(v);rev=v.rev}
  }catch(e){if(generation===epoch&&target===id){if(e.message.includes('会话不存在')&&!pending&&!msg.value&&!images.length){id='';data=null;follow=true;log.replaceChildren();warn('')}else{failed=true;warn(e)}rev=''}}finally{loading=false;updateBar()}
 }
-$('menu').onclick=()=>{$('drawer').showModal();showTab(false);loadDefault()};$('back').onclick=()=>$('drawer').close();$('search').oninput=()=>list()
-$('drawer').addEventListener('click',e=>{
+$('menu').onclick=()=>{$('drawer').showModal();showTab(false)};$('back').onclick=()=>$('drawer').close();$('search').oninput=()=>list()
+for(const panelId of ['drawer','appSettings'])$(panelId).addEventListener('click',e=>{
  const panel=e.currentTarget
  if(e.target!==panel)return
  const {left,right,top,bottom}=panel.getBoundingClientRect()
  if(e.clientX<left||e.clientX>=right||e.clientY<top||e.clientY>=bottom)panel.close()
 })
-$('rename').onclick=async()=>{if(!id)return;const text=prompt('对话名称',$('title').textContent);if(text)try{await api('rename',{text});poll()}catch(e){warn(e)}}
 log.onscroll=()=>{$('down').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<90}
 $('down').onclick=()=>log.scrollTop=log.scrollHeight
-msg.oninput=()=>{if($('toast').textContent==='已插入当前任务'&&msg.value)warn('');updateBar();msg.style.height='auto';msg.style.height=msg.scrollHeight+'px'}
+msg.oninput=()=>{window.updateSkills?.();if($('toast').textContent==='已插入当前任务'&&msg.value)warn('');updateBar();msg.style.height='auto';msg.style.height=msg.scrollHeight+'px'}
 function preview(){$('pics').replaceChildren();images.forEach((src,i)=>{let btn=el('button');btn.append(picture(src),'移除');btn.onclick=()=>{if(!pending){images.splice(i,1);preview()}};$('pics').append(btn)})}
 $('add').onclick=()=>$('file').click()
 $('file').onchange=async()=>{
@@ -746,20 +959,41 @@ async function submitMessage(op){
 $('send').onclick=$('enqueue').onclick=()=>submitMessage('send')
 $('steer').onclick=()=>submitMessage('steer')
 msg.onkeydown=e=>{if(e.key==='Enter'&&(e.ctrlKey||e.metaKey))$('send').click()}
-const levelName=x=>({none:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'超高',max:'最大',ultra:'极致',persistent:'持续'}[x]||x||'默认')
+const levelName=x=>({default:'默认',none:'关闭',minimal:'最低',low:'低',medium:'中',high:'高',xhigh:'超高',max:'最大',ultra:'极致',persistent:'持续'}[x]||x||'默认')
 const picker=$('picker'),modelSelect=$('modelSelect'),effortSelect=$('effortSelect')
 let catalog=[]
 function levels(wanted){
- const m=catalog.find(x=>x.model===modelSelect.value)
+ const m=catalog[modelSelect.selectedIndex]
+ if(!m)return
+ const custom=m.tiered&&m.backend==='openai'
+ $('mainLabel').hidden=!custom
+ if(custom){
+  const t=data.threads.find(x=>x.id===id)
+  const current=t?.backend==='openai'?t.model:m.model
+  const names=new Set([m.model,'gpt-6.2-sol','gpt-6-luna',...catalog.filter(x=>x.backend==='openai'&&!x.tiered).map(x=>x.model)])
+  $('mainSelect').replaceChildren(...[...names].filter(n=>/^(?:gpt-|o[134](?:-|$))/.test(n)).map(n=>new Option(n,n)))
+  if([...$('mainSelect').options].some(o=>o.value===current))$('mainSelect').value=current
+ }
+ if(engine==='claude'){
+  const switching=m.backend&&m.backend!==(data?.backend||'anthropic')
+  $('connection').textContent=(m.detail||'')+(switching?'下次发送时，当前对话上下文和工具结果将发往 '+m.host+'。':'保留当前 Claude 对话。')+'运行中和已排队的消息沿用原模型。'
+  $('apply').textContent=m.configured===false?'填写密钥并应用':'应用设置'
+ }
  effortSelect.replaceChildren(...m.levels.map(x=>new Option(levelName(x.reasoningEffort)+' · '+x.reasoningEffort,x.reasoningEffort)))
  effortSelect.value=m.levels.some(x=>x.reasoningEffort===wanted)?wanted:m.default
  effortSelect.onchange=()=>{$('hint').textContent=m.levels.find(x=>x.reasoningEffort===effortSelect.value)?.description||''}
  effortSelect.onchange()
 }
 modelSelect.onchange=()=>levels(effortSelect.value)
-$('model').onclick=async()=>{
+$('refreshModels').onclick=()=>openModels(true)
+$('model').onclick=()=>openModels(false)
+let modelGeneration=0
+async function openModels(refresh){
+ const seq=++modelGeneration
  if(pending)return
+ $('agyLabel').hidden=engine!=='antigravity';$('agyModel').value=''
  $('ccSetup').hidden=engine!=='claude'
+ $('refreshModels').hidden=engine==='codex'||!id||!rev
  if(!id||!rev||data?.threadId!==id){
  $('actual').textContent=id?'当前对话尚未加载，请稍后重试':'请先新建或选择对话'
  $('fields').hidden=true;$('notice').textContent='';picker.showModal();return
@@ -767,27 +1001,40 @@ $('model').onclick=async()=>{
  $('fields').hidden=false
  const provider=engine,target=id
  const t=data.threads.find(x=>x.id===id),choice=t.next||t
- $('actual').textContent='当前使用 '+t.model+' · '+levelName(t.effort)
+ $('actual').textContent='当前使用 '+(t.tiered?'分级 · ':'')+t.model+' · '+levelName(t.effort)
  $('connection').textContent=t.shared?'修改从下一轮生效。在 Termux 打开同一对话可执行以下命令。':'请退出当前 CLI 后，在 Termux 运行以下命令恢复原对话。保持网页打开，待应用设置将自动同步。'
  $('cmd').hidden=false;$('cmd').textContent=(t.shared?'codex resume ':'sh ~/chrome-chat/cli.sh ')+id
- if(engine==='claude'){
- $('connection').textContent='设置从下一轮起生效，保留当前 Claude 对话。'
+ if(engine!=='codex'){
+ $('connection').textContent='设置从下一轮起生效，保留当前 '+providerNames[engine]+' 对话。'
  $('cmd').hidden=true;$('cmd').textContent=''
  }
  $('discard').hidden=!t.next
  $('apply').textContent=t.shared?'应用设置':'保存待应用设置'
- $('fields').disabled=true;$('notice').textContent='正在读取模型…';picker.showModal()
+ $('fields').disabled=true;$('notice').textContent='正在读取模型…';if(!picker.open)picker.showModal()
  try{
- const result=await api('models');if(provider!==engine||target!==id)return;catalog=result.models
- modelSelect.replaceChildren(...catalog.map(m=>new Option(m.label||m.model,m.model)))
- if(catalog.some(m=>m.model===choice.model))modelSelect.value=choice.model
- levels(choice.effort);$('fields').disabled=false;$('notice').textContent=''
+ const result=await api('models',refresh?{refresh:true}:{});if(seq!==modelGeneration||provider!==engine||target!==id)return;catalog=result.models
+ modelSelect.replaceChildren()
+ const groups=new Map()
+ for(const m of catalog){
+  if(provider==='claude'&&m.group&&!groups.has(m.backend)){
+   const group=el('optgroup')
+   group.label=m.group+(m.configured?'':' · 未配置')
+   groups.set(m.backend,group);modelSelect.append(group)
+  }
+  const option=new Option(m.label||m.model,m.tiered?'@tiers:'+m.backend:m.model)
+  ;(groups.get(m.backend)||modelSelect).append(option)
+  if(!!m.tiered===!!choice.tiered&&(m.tiered||m.model===choice.model)&&(!m.backend||m.backend===(t.backend||data.backend||'anthropic')))option.selected=true
+ }
+ levels(choice.effort);$('fields').disabled=false;$('notice').textContent=result.warning||''
  }catch(e){$('notice').textContent=e.message}
 }
 async function saveSettings(op){
+ const selected=catalog[modelSelect.selectedIndex]
+ const m=selected?.tiered&&selected.backend==='openai'?{...selected,model:$('mainSelect').value}:selected
+ if(engine==='claude'&&m?.configured===false)return configureClaude(undefined,m)
  $('fields').disabled=true;pending=true
  try{
- const r=await api(op,{model:modelSelect.value,effort:effortSelect.value})
+ const r=await api(op,{model:engine==='antigravity'?$('agyModel').value.trim()||m.model:m.model,effort:effortSelect.value,...(engine==='claude'?{backend:m.backend,tiered:!!m.tiered}:{})})
  picker.close();warn(r.next?'设置待应用，请连接共享 CLI。':'');rev='';poll()
  }catch(e){$('notice').textContent=e.message}finally{$('fields').disabled=false;pending=false}
 }
@@ -797,4 +1044,4 @@ $('dismiss').onclick=()=>picker.close()
 
 if(nativeApp&&!localStorage.bridge)$('pairDialog').showModal()
 else{window.addEventListener('DOMContentLoaded',()=>poll());setInterval(()=>{if(!document.hidden&&!$('pairDialog').open)poll()},1300);document.onvisibilitychange=()=>{poll();refreshStatuses()}}
-</script><script src="/prompts.js"></script><script src="/preview/viewer.js"></script><script src="/claude.js"></script></html>
+</script><script src="/prompts.js"></script><script src="/preview/viewer.js"></script><script src="/claude.js"></script><script src="/agents.js"></script><script src="/skills.js"></script><script src="/voice.js"></script></html>

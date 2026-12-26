@@ -23,7 +23,7 @@ function connect(){
  if(socket.readyState!==WS.OPEN)return fail(Error('共享服务已断开'))
  const id=++seq
  const timer=setTimeout(()=>{pending.delete(id);fail(Error('共享服务响应超时，请检查对话状态'))},30000)
- pending.set(id,m=>{clearTimeout(timer);pending.delete(id);if(m.error)return fail(Error(m.error.message))
+ pending.set(id,m=>{clearTimeout(timer);pending.delete(id);if(m.error)return fail(Object.assign(Error(m.error.message),{rpcCode:m.error.code}))
  if(method==='thread/start'&&m.result?.thread)initial.set(m.result.thread.id,snapshot(m.result))
  ok(m.result)})
  socket.send(JSON.stringify({method,params,id}))
@@ -74,6 +74,7 @@ rpc.reply=async(...args)=>{
  if(!call)throw Error('原连接已断开，请刷新')
  return call.inbox.reply(...args)
 }
+rpc.retrying=async(threadId,turnId)=>(await connection)?.inbox.retrying(threadId,turnId)??false
 rpc.initial=initial
 rpc.open=async threadId=>{
  const {thread}=threadId?await rpc('thread/resume',{threadId,excludeTurns:true}):await require('./permissions.cjs').start(rpc,{cwd:process.env.HOME})

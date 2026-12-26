@@ -19,17 +19,21 @@ function inside(root,p){
  const rel=path.relative(root,p)
  return rel!=='..'&&!rel.startsWith('../')&&!path.isAbsolute(rel)
 }
-function resolve(cwd,file){
+function resolve(cwd,file,browse){
  if(typeof file!=='string'||file.length>4096||file.includes('\0'))throw Error('文件路径无效')
- const root=fs.realpathSync(cwd),abs=path.resolve(root,file)
- if(!inside(home,root)||!inside(root,abs))throw Error('仅可查看当前对话工作目录内的文件')
+ const root=fs.realpathSync(cwd)
+ const abs=file.startsWith('~/')?path.resolve(home,file.slice(2)):path.resolve(root,file)
+ // Only the global instructions may cross the project boundary, never a directory.
+ const globalRules=!browse&&abs===path.join(home,'.codex/AGENTS.md')&&
+  (file==='~/.codex/AGENTS.md'||file===abs||root===home&&file==='.codex/AGENTS.md')
+ if(!inside(home,root)||(!globalRules&&!inside(root,abs)))throw Error('仅可查看当前工作目录内的文件和全局 AGENTS.md')
  let dir=home
  for(const name of path.relative(home,abs).split('/').filter(Boolean)){
- if(blocked(name))throw Error('此路径不提供预览')
+ if(blocked(name)&&!(globalRules&&dir===home&&name==='.codex'))throw Error('此路径不提供预览')
  dir=path.join(dir,name)
  if(fs.lstatSync(dir).isSymbolicLink())throw Error('不支持符号链接')
  }
- return {abs,relative:path.relative(root,abs)}
+ return {abs,relative:globalRules?'~/.codex/AGENTS.md':path.relative(root,abs)}
 }
 const tags=new Set('p br hr h1 h2 h3 h4 h5 h6 blockquote pre code strong em s ul ol li table thead tbody tr th td a img'.split(' '))
 function markdown(source){
@@ -58,7 +62,7 @@ function html(source){
 }
 function preview(cwd,file='',browse=false){
  try{
- const {abs,relative}=resolve(cwd,file)
+ const {abs,relative}=resolve(cwd,file,browse)
  if(browse){
  const entries=fs.readdirSync(abs,{withFileTypes:true})
  .filter(e=>!blocked(e.name)&&(e.isDirectory()||e.isFile()&&kind(e.name)))

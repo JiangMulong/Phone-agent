@@ -6,7 +6,8 @@ const home=fs.realpathSync(process.env.HOME)
 const base=path.join(home,'.local/share/claude-ds')
 async function launch({cwd,config,session,resume,text,images=[],profile=":read-only",effort,stateDir,onEvent,send=https.request}){
  const token=randomBytes(32).toString('hex'),url=new URL(config.url)
- const server=require(base+'/start.cjs').gateway(config.key,token,(opts,cb)=>{
+ const server=config.backend==='openai'?require('./claude-openai.cjs').gateway(config,token,send,onEvent,effort):
+  config.tiered?require('./claude-deepseek.cjs').gateway(config,token,send,onEvent):require(base+'/start.cjs').gateway(config.key,token,(opts,cb)=>{
   opts.hostname=url.hostname
   opts.port=url.port||443
   opts.path=url.pathname.replace(/\/$/,'')+opts.path.slice('/anthropic'.length)
@@ -21,22 +22,27 @@ async function launch({cwd,config,session,resume,text,images=[],profile=":read-o
  try{
   const env={
    ANTHROPIC_BASE_URL:'http://127.0.0.1:'+server.address().port,ANTHROPIC_AUTH_TOKEN:token,
-   ANTHROPIC_MODEL:config.model,ANTHROPIC_DEFAULT_HAIKU_MODEL:config.model,
+   ...require('./claude-tiers.cjs').environment(config),
    CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC:'1',DISABLE_AUTOUPDATER:'1',API_MAX_RETRIES:'1'
   }
   const basic='Read,Glob,Grep,AskUserQuestion'
+  const agent=profile!==':read-only'?',Agent':''
   const tools=profile===':read-only'?basic:basic+',Edit,Write,Bash'
   const allowed=profile==='yolo'?'Read,Glob,Grep,Edit,Write,Bash':profile===':workspace'?'Read,Glob,Grep,Edit,Write':'Read,Glob,Grep'
   if(stateDir)env.CLAUDE_CONFIG_DIR='/root/mobile-state'
+  const rules=path.join(home,'.codex','AGENTS.md')
+  const shared=fs.existsSync(rules)&&fs.lstatSync(rules).isFile()
   const args=['login','--isolated','-b',base+'/package:/opt/claude','-b',cwd+':/work','-w','/work',
+   ...(shared?['-b',rules+':/opt/phone-agent-rules.md']:[]),
    ...(stateDir?['-b',stateDir+':/root/mobile-state']:[]),
    ...Object.entries(env).flatMap(([k,v])=>['--env',k+'='+v]),'claude-ds','--','/opt/claude/claude',
+   ...(shared?['--append-system-prompt-file','/opt/phone-agent-rules.md']:[]),
    '-p','--verbose','--output-format','stream-json','--include-partial-messages','--setting-sources','user',
    '--settings',JSON.stringify({permissions:{ask:profile==='ask'?['Bash','Write','Edit']:profile===':workspace'?['Bash']:[]}}),
    '--strict-mcp-config','--input-format','stream-json','--permission-prompt-tool','stdio',
-   '--permission-mode','default','--tools',tools,'--allowedTools',allowed,
+   '--permission-mode','default','--tools',tools+agent,'--allowedTools',allowed+agent,
    ...(effort?['--effort',effort]:[]),
-   '--model',config.model,resume?'--resume':'--session-id',session]
+   '--model',env.ANTHROPIC_MODEL,resume?'--resume':'--session-id',session]
   const child=fork(require.resolve('./claude-supervisor.cjs'),[],{cwd,detached:true,silent:true,execArgv:[]})
   let tail=''
   child.stderr.on('data',chunk=>{tail=(tail+chunk).slice(-4096)})
