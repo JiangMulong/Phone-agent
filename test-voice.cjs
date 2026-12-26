@@ -7,7 +7,7 @@ async function ui(apk=false){
  vm.runInNewContext(fs.readFileSync('voice-worklet.js','utf8'),{
   AudioWorkletProcessor:class{constructor(){this.port={}}},registerProcessor:(name,p)=>Processor=p
  })
- let offline=false,rejectInsert=false,native=true,recognized='语音测试',defer
+ let rejectUpload=false,offline=false,rejectInsert=false,native=true,recognized='语音测试',defer
  const calls=[]
  const dom=new JSDOM(html,{url:'http://127.0.0.1:8787/',runScripts:'dangerously',beforeParse(w){
   if(apk){
@@ -37,6 +37,7 @@ async function ui(apk=false){
   w.navigator.mediaDevices={getUserMedia:async()=>({getTracks:()=>[{stop(){stops++}}],getAudioTracks:()=>[{}]})}
   w.fetch=async(_,opts)=>{
    const req=JSON.parse(opts.body);calls.push(req)
+   if(rejectUpload&&req.op==='steer')return {ok:false,json:async()=>({error:'ChatGPT 附件上传未完成'})}
    if(offline&&req.op==='steer')throw new w.TypeError('Failed to fetch')
    if(rejectInsert&&req.claude?.op==='steer')return {ok:false,json:async()=>({error:'该轮尚未启动或已结束'})}
    if(req.op==='voiceCheck'&&!native)return {ok:false,json:async()=>({error:'不支持'})}
@@ -165,7 +166,19 @@ async function ui(apk=false){
    if(button==='voiceSend')assert(voice.valid(sent.audio))
    else assert.equal(sent.text,recognized)
   }
-  w.eval("engine='codex';data.voiceLimit=6000000;data.mediaBytes=data.voiceLimit-1000")
+  w.eval("engine='codex';data.voiceLimit=6000000;data.mediaBytes=data.voiceLimit-1000;data.hostedMedia=true")
+  rejectUpload=true
+  $('voice').click();await wait()
+  $('voiceSteer').click();processor.process([[samples]]);await wait()
+  assert($('voiceRisk').hidden)
+  $('voiceSend').click();await wait()
+  assert($('voiceDialog').open&&!$('voiceSend').disabled)
+  assert.equal($('voiceSteer').getAttribute('aria-pressed'),'true')
+  assert.match($('voiceStatus').textContent,/附件上传/)
+  rejectUpload=false
+  $('voiceSend').click();await wait()
+  assert.equal(calls.at(-1).op,'steer')
+  w.eval("delete data.hostedMedia")
   $('voice').click();await wait()
   assert($('voiceRisk').hidden)
   processor.process([[samples]]);await wait()

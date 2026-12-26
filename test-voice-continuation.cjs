@@ -62,12 +62,14 @@ wire_api="responses"
   const latest=history.prepare('select turn_id from thread_turns where thread_id=? order by rollout_ordinal desc limit 1')
   const args={threadId,history,latest,turnId:turn.id,input:[text('current request')],title:'sample'}
   await assert.rejects(continueChat(call,{...args,turnId:'stale'}),/变化/)
-  const request=continueChat(call,args)
+  let bound
+  const request=continueChat(call,{...args,bindFiles:id=>{bound=id}})
   await assert.rejects(continueChat(call,args),/准备续聊/)
   const result=await request
   for(let i=0;i<100&&turns.length<2;i++)await sleep(50)
   assert.equal(turns[1]?.status,'completed')
   assert(result.continuedThreadId!==threadId)
+  assert.equal(bound,result.continuedThreadId)
   const next=await call('thread/read',{threadId:result.continuedThreadId,includeTurns:false})
   assert.equal(next.thread.projectId,project.id)
   assert.equal(latest.get(threadId).turn_id,turn.id)

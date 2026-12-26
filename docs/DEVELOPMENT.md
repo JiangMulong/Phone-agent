@@ -8,7 +8,9 @@
 
 Claude Code 和 Antigravity 复用各会话已有的哈希文件。Codex 的 `codex-media.cjs` 使用独立临时 SQLite 存储，最多保留最近 4 个会话的缓存，首次逐条提取，后续按消息标识和更新序号复用。撤回队列、归档或删除后清除对应缓存，桥接退出后可由原记录重建。原库始终只读。冷启动仍有本机解析成本。
 
-本机 Codex 0.180.0 的 UserInput 支持音频和图片 fileId。隔离回环测试验证有效字段透传，未验证线上文件权限。本机协议没有找到通用媒体上传接口，thread/attachment/add 管理会话关联，deferImages 仅处理部分历史图片。当前模型请求继续用原有内联数据，不把本机引用当成服务商文件 ID。只含外部 fileId 的旧消息无法在本机还原内容或确定大小。
+手机端 Codex 新图音走 `codex-files.cjs`，参照 [Codex 0.180.0 上传实现](https://github.com/openai/codex/blob/rust-v0.180.0/codex-rs/codex-api/src/files.rs)。应用服务器没有暴露通用上传 RPC，桥接用 getAuthStatus 在内存取得 ChatGPT 会话，只向固定 ChatGPT 地址发送登录凭证。创建文件、向校验后的签名地址 PUT 二进制、确认完成后，向普通消息、排队或插入传 fileId。禁止重定向，上传前后复核账号和提供方，不接受 API Key。该上传流程依赖 Codex 内部接口，升级后需要复核。不要记录令牌、签名链接、附件正文或请求响应全文。
+
+持久副本保存在私有目录 `~/.local/share/phone-agent/codex-files/files.sqlite`，按内容去重，按会话和文件 ID 关联。续聊新附件只绑定新会话。归档保留副本，永久删除或确认撤回后清理对应关联。明确 RPC 拒绝回滚关联，结果未知时保留副本，先核对发件状态。上传先于消息提交，失败或撤回可能留下云端文件。远端保留时间及文件引用失效后的恢复没有保证。本机只回显已有本地副本，其他客户端上传的未知 ID 显示占位。旧内联消息沿用临时缓存。hostedMedia 表示新附件走文件引用，历史中 hosted 为真的附件不计入内联预警。
 
 `mediaLimit` 和兼容字段 `voiceLimit` 按 data URL 的 ASCII 字符数计量。仅返回 voiceLimit 的旧服务按原音计量。网页合计历史和队列，并估算草稿风险。后端在收到 `continueFrom` 时检查源轮次、空闲、队列和已存附件。三个引擎共用 `voice-continuation.cjs` 生成最近 8 组问答摘录。Codex 用不可信 additionalContext，其他引擎只在新会话首条出站请求中加背景，不改变手机记录。Claude Code 仍只接收转写文字。未确认发送结果时从侧栏核对，避免重复提交。
 

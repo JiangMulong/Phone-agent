@@ -436,6 +436,7 @@ async function test(){
  }
  w.eval("data.items=[['user',[{src:'abc'},{audio:'abcd'}]]];data.queue=[['q',[{src:'ef'}]]];render(data)")
  assert.equal(w.eval('data.mediaBytes'),9)
+ assert.equal(w.eval("historyMediaBytes({items:[['user',[{audio:'media:test',hosted:true,bytes:6210000},{src:'abc'}]]],queue:[['q',[{src:'media:photo',hosted:true,bytes:6000000}]]],mediaLimit:6000000})"),3)
  w.eval("data.mediaLimit=10;images=['abc'];preview()")
  assert(!$('pictureRisk').hidden)
  w.eval("images=[];preview();delete data.mediaLimit;render(data)")

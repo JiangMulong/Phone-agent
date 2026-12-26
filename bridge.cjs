@@ -3,13 +3,14 @@ const fs=require('fs'),rpc=require('./rpc.cjs'),crypto=require('crypto'),{Databa
 const db=n=>new DatabaseSync(process.env.HOME+'/.codex/'+n+'.sqlite',{readOnly:true,timeout:1200})
 const state=db('state_5'),history=db('thread_history_1'),current=fs.readFileSync('current','utf8').trim()
 const host='127.0.0.1:8787',origin='http://'+host,key=(fs.existsSync('.url')&&fs.readFileSync('.url','utf8').trim().match(/#([a-f0-9]{64})$/)?.[1])||crypto.randomBytes(32).toString('hex')
-const {image,parts,create}=require('./codex-media.cjs'),media=create(history)
+const fileService=require('./codex-files.cjs'),files=fileService.create()
+const {image,create}=require('./codex-media.cjs'),media=create(history,files)
 const voice=require("./voice.cjs"),continuation=require("./voice-continuation.cjs")
 const agents=require('./agents.cjs')
-function project(i){
+function project(i,threadId){
  switch(i.type){
  case 'collabAgentToolCall':case 'subAgentActivity':return agents.codexStep(i)
- case 'userMessage':return ['user',i.values??parts(i.content)]
+ case 'userMessage':return ['user',i.values??media.inline(threadId,i.content)]
  case 'agentMessage':return ['agent',i.text,i.phase]
  case 'reasoning':return ['step','思考',i.summary?.join('\n')||'']
  case 'commandExecution':return ['step','运行命令',i.command+'\n\n'+(i.aggregatedOutput||''),i.status,i.durationMs]
@@ -58,6 +59,7 @@ async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,t
  if(['archives','archive','unarchive','delete'].includes(op)){
   const result=await require('./lifecycle.cjs')(state,latest,{op,id,confirmId})
   if(op==='delete'||op==='archive')media.drop(id)
+  if(op==='delete')files.remove(id)
   return result
  }
  if(op==='media'){
@@ -117,6 +119,7 @@ async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,t
  if(live?live.health?.type==='systemError':!connected(threadId))throw Error('对话已掉线，请先重启')
  if(next)throw Error('设置尚未生效，请先连接共享 CLI 或取消待应用设置')
  const input=[]
+ const before=latest.get(threadId)?.turn_id
  if(op==='voiceCheck'||audio!==undefined){
   if(!id||!live)throw Error('语音需要在线的共享 Codex 对话')
   await voice.check(rpc,live.model)
@@ -134,24 +137,39 @@ async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,t
  if(text.trim())input.push({type:'text',text,text_elements:[]})
  await require('./skills.cjs').attach(rpc,threads.find(t=>t.id===threadId).cwd,text,input)
  }
+ let bindFiles
+ if(input.some(p=>p.url)){
+  if(!id||!live)throw Error('附件需要在线的共享 Codex 对话，未发送')
+  if(op==='steer'&&(!turnId||turnId!==before||live.health?.type!=='active'))throw Error('当前任务已结束或已切换，未插入')
+  if(continueFrom!==undefined&&(op!=='send'||!continueFrom||before!==continueFrom||live.health?.type!=='idle'))throw Error('对话状态已变化，未自动续聊，请刷新')
+  try{
+   bindFiles=await files.prepare(rpc,threadId,input)
+   const check=await settings(threadId)
+   if(!check.live||check.next||check.live.model!==live.model||check.live.health?.type!==live.health?.type||
+      latest.get(threadId)?.turn_id!==before||projectsAPI.locks.has(threadId))throw Error('附件上传期间对话状态已变化，未发送，请刷新')
+  }catch(e){
+   if(e.message.includes('附件')||e.message.includes('ChatGPT 登录账号'))throw e
+   throw Error('附件准备失败，未发送，请检查登录状态后重试')
+  }
+ }
  if(continueFrom!==undefined){
   if(op!=='send'||id!==threadId||live?.health?.type!=='idle'||!continueFrom||continueFrom!==latest.get(id)?.turn_id)
    throw Error('对话状态已变化，未自动续聊，请刷新')
-  return continuation.continueChat(rpc,{threadId,turnId:continueFrom,input,latest,history,title:threads.find(t=>t.id===id).title,model:live.model})
+  return continuation.continueChat(rpc,{threadId,turnId:continueFrom,input,bindFiles,latest,history,title:threads.find(t=>t.id===id).title,model:live.model})
  }
  if(op==='steer'){
  const turn=latest.get(threadId)
  if(!id||!turnId||turn?.turn_id!==turnId||turn.status!=='inProgress'||live?.health?.type!=='active')
  throw Error('当前任务已结束或已切换，未插入，请检查后重新发送')
  if((audio||voiceInsert===true)&&await rpc.retrying(threadId,turnId))throw Error('Codex 正在重试模型请求，未插入')
- await rpc('turn/steer',{threadId,expectedTurnId:turnId,input,clientUserMessageId:crypto.randomUUID()})
+ await fileService.submit(rpc,'turn/steer',{threadId,expectedTurnId:turnId,input,clientUserMessageId:crypto.randomUUID()},bindFiles)
  return {ok:true}
  }
  if(live?.health?.type==='idle'){
- await rpc('turn/start',{threadId,input})
+ await fileService.submit(rpc,'turn/start',{threadId,input},bindFiles)
  void naming.afterStart(threadId,audio?'语音对话':text,images.length>0)
  }
- else await rpc('thread/queue/add',{threadId,input,clientUserMessageId:crypto.randomUUID()})
+ else await fileService.submit(rpc,'thread/queue/add',{threadId,input,clientUserMessageId:crypto.randomUUID()},bindFiles)
  return {ok:true}
  }
  if(op==='discard'){
@@ -160,8 +178,10 @@ async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,t
  }
  if(op==='rename'&&typeof text==='string'&&text.trim()&&text.length<=100)return naming.rename(threadId,text.trim())
  if(op==='cancel'&&typeof qid==='string'){
+  const queued=(await rpc('thread/queue/list',{threadId})).data.find(q=>q.id===qid)
   const result=await rpc('thread/queue/delete',{threadId,queuedSubmissionId:qid})
   media.drop(threadId)
+  if(result.deleted&&queued?.input.some(p=>p.fileId))files.remove(threadId,queued.input)
   return result
  }
  if(op!=='read')throw Error('无效操作')
@@ -183,8 +203,8 @@ async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,t
   if(item.type==='contextCompaction')item.compactionMs=row.completed_at_ms!=null&&row.started_at_ms!=null?row.completed_at_ms-row.started_at_ms:null
   return item
  })
- const items=records.map(project)
- return {mediaLimit:continuation.threshold,voiceLimit:continuation.threshold,agents:agents.codexAgents(records,readChild),prompts,projects,threads,current,threadId,turn,items,rev:version,queue:view?.queue??queued.map(q=>[q.id,parts(q.input)])}
+ const items=records.map(i=>project(i,threadId))
+ return {hostedMedia:true,mediaLimit:continuation.threshold,voiceLimit:continuation.threshold,agents:agents.codexAgents(records,readChild),prompts,projects,threads,current,threadId,turn,items,rev:version,queue:view?.queue??queued.map(q=>[q.id,media.inline(threadId,q.input)])}
 }
 const server=require('http').createServer(async(req,res)=>{
  const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; img-src data:; media-src data:; frame-ancestors 'none'; base-uri 'none'"});res.end(body)}

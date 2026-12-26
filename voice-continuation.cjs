@@ -36,7 +36,7 @@ function prepare(records,title){
 function* sourceRecords(history,id){
  for(const row of history.prepare("select item_json from thread_items where thread_id=? and item_type in ('userMessage','agentMessage','') order by rollout_ordinal").iterate(id))yield JSON.parse(row.item_json)
 }
-async function continueChat(rpc,{threadId,turnId,input,latest,history,title,model:expectedModel}){
+async function continueChat(rpc,{threadId,turnId,input,bindFiles,latest,history,title,model:expectedModel}){
  if(!threadId||!turnId||busy.has(threadId))throw Error('正在准备续聊或对话已变化，请刷新')
  busy.add(threadId)
  try{
@@ -64,8 +64,8 @@ async function continueChat(rpc,{threadId,turnId,input,latest,history,title,mode
   await rpc('thread/name/set',{threadId:next,name})
   await ensureIdle()
   try{
-   await rpc('turn/start',{threadId:next,input,disabledPluginIds:src.disabledPluginIds,
-    additionalContext:{previous_chat:{kind:'untrusted',name:'previous_chat',value}}})
+   await require('./codex-files.cjs').submit(rpc,'turn/start',{threadId:next,input,disabledPluginIds:src.disabledPluginIds,
+    additionalContext:{previous_chat:{kind:'untrusted',name:'previous_chat',value}}},bindFiles)
   }catch{throw Error('未确认续聊是否发送成功，请先在侧栏核对「续聊」对话，避免重复发送')}
   return {ok:true,continuedThreadId:next}
  }finally{busy.delete(threadId)}

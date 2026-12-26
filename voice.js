@@ -6,7 +6,7 @@
   if(!risk||!data?.voiceLimit||!s.model||s.submit)return
   const frames=Math.ceil((s.length+156)/480)
   const encoded=s.opus?22+4*Math.ceil((91+frames*51+27*Math.ceil(frames/50))/3):s.mp3?(Math.ceil(s.length/576)+2)*192+23:4*Math.ceil((44+2*s.length)/3)+22
-  const bytes=(data.mediaBytes||0)+encoded
+  const bytes=(data.mediaBytes||0)+(data.hostedMedia?0:encoded)
   const size=(bytes/1e6).toFixed(1)
   if(bytes<data.voiceLimit||s.warnedSize===size)return
   s.warnedSize=size
@@ -146,6 +146,14 @@
    if(valid(s)&&['TypeError','TimeoutError','AbortError','SyntaxError','NetworkError'].includes(e.name))return disconnected(s)
    if(valid(s)&&s.insert&&e.message==='Codex 正在重试模型请求，未插入')return keepRecording(s,true)
    if(valid(s)&&s.insert&&/正在压缩上下文|当前任务已结束或已切换，未插入|该轮尚未启动或已结束/.test(e.message))return keepRecording(s)
+   if(valid(s)&&/附件|ChatGPT 登录账号/.test(e.message)){
+    s.submit=false
+    steer.disabled=queue.disabled=false
+    send.disabled=!s.model;asText.disabled=cancel.disabled=false
+    status.textContent=e.message
+    hint.textContent='录音已保留，可重试或转文字。'
+    return
+   }
    if(valid(s)&&(s.continueFrom||/压缩.*未发送|原音压缩失败|原音编码不完整/.test(e.message))){
     if(e.message.includes('未确认续聊'))return disconnected(s)
     keepRecording(s);status.textContent=e.message;return

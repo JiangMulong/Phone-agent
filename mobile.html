@@ -430,7 +430,7 @@ async function api(op,body={},provider=engine){
  const request={id,op,...body}
  if(op==='read')request.lazyMedia=true
  const nested=provider!=='codex'&&!['voiceText','folders','projectCreate','projectRename','projectRemove','pairCode'].includes(op)
- const r=await fetch('/',{signal:AbortSignal.timeout(op==='voiceText'?65000:op==='sidebar'?5500:op==='read'?10000:35000),method:'POST',headers:{'X-Mobile':'1',Authorization:localStorage.bridge||''},body:JSON.stringify(nested?{op:provider,[provider]:request}:request)})
+ const r=await fetch('/',{signal:AbortSignal.timeout(op==='voiceText'?65000:op==='sidebar'?5500:op==='read'?10000:body.audio||body.images?.length?90000:35000),method:'POST',headers:{'X-Mobile':'1',Authorization:localStorage.bridge||''},body:JSON.stringify(nested?{op:provider,[provider]:request}:request)})
  const v=await r.json();if(r.status===403&&nativeApp&&!$('pairDialog').open)$('pairDialog').showModal()
  if(!r.ok)throw Error(v.error);return v
 }
@@ -831,6 +831,7 @@ function historyMediaBytes(v){
  let bytes=0
  const count=parts=>{
   for(const part of parts){
+   if(part?.hosted)continue
    const src=part?.audio||(v.mediaLimit&&part?.src)
    if(src)bytes+=src.startsWith('media:')?part.bytes||0:src.length
   }
@@ -953,7 +954,7 @@ let stayOnTurn=''
 function showVoicePreference(){
  const on=localStorage.autoVoiceContinue!=='off'
  $('voiceAuto').setAttribute('aria-pressed',String(on))
- $('mediaKinds').textContent=data?.mediaLimit?'图片和语音':'语音'
+ $('mediaKinds').textContent=data?.hostedMedia?'内联图片和语音（不含文件引用）':data?.mediaLimit?'图片和语音':'语音'
  $('voiceLimitLabel').textContent=data?.voiceLimit?data.voiceLimit/1e6+' MB':''
  $('voiceAutoLabel').textContent=on?'已开启':'已关闭'
 }
@@ -1096,7 +1097,7 @@ function updatePictureRisk(){
  const draft=images.reduce((n,src)=>n+src.length,0)
  const total=draft+(continueFrom()?0:data?.mediaBytes||0)
  const risk=$('pictureRisk')
- risk.hidden=!data?.mediaLimit||!draft||total<data.mediaLimit
+ risk.hidden=!!data?.hostedMedia||!data?.mediaLimit||!draft||total<data.mediaLimit
  if(!risk.hidden){
   const text='加上待发送图片，附件约 '+(total/1e6).toFixed(1)+' MB，重连可能变慢。可减少图片或分开发送。'
   if(risk.textContent!==text)risk.textContent=text
