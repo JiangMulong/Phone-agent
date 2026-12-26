@@ -30,6 +30,7 @@ for(const p of fs.readdirSync('chrome-chat',{recursive:true})){
  if(st.isSymbolicLink()||/(^|\/)(node_modules|install|sessions|history|transcripts|chat-files|attachments|storage|schema)(\/|$)/.test(p))throw Error('发布包包含本地路径')
  if(st.isDirectory())continue
  if(/^(\.gitignore|\.github\/workflows\/ci\.yml|LICENSE|(?:preview\/)?package(?:-lock)?\.json|(?:icon192|icon512|mask512|android\/res\/drawable-nodpi\/icon)\.png)$/.test(p))continue
+ if(/^(README\.en\.md|docs\/screenshots\/(sidebar|codex|claude|antigravity)\.png)$/.test(p))continue
  if(!/^[\w/-]+\.(?:sh|js|cjs|css|html|md|c|py|xml|java|webmanifest|svg)$/.test(p))throw Error('请复核发布包中的非源码文件')
 }
 JS

@@ -2,11 +2,16 @@
 
 在手机上管理项目、查看代码改动，随时接手正在运行的编程任务。
 
-**Android · Termux**　[首次安装](#首次安装) · [离线演示](docs/demo/index.html) · [更新日志](CHANGELOG.md) · [参与开发](docs/CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
+[English](README.en.md) · **Android · Termux**　[首次安装](#首次安装) · [离线演示](docs/demo/index.html) · [更新日志](CHANGELOG.md) · [参与开发](docs/CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
-![手机界面示意图，依次展示三引擎侧栏、任务进度和消息分支](docs/overview.svg)
+<p align="center">
+  <img width="24%" alt="三引擎项目侧栏" src="docs/screenshots/sidebar.png">
+  <img width="24%" alt="Codex 任务进度" src="docs/screenshots/codex.png">
+  <img width="24%" alt="Claude Code 消息排队" src="docs/screenshots/claude.png">
+  <img width="24%" alt="Antigravity 消息分支" src="docs/screenshots/antigravity.png">
+</p>
 
-**先试用界面**　下载源码并解压，用浏览器打开 `docs/demo/index.html`。点左上角菜单搜索和切换对话，点任务步骤展开详情，或在底部切换引擎。上图是示意图，演示使用虚构数据，无需登录，不会连接手机服务或向模型发送消息。
+**先试用界面**　下载源码并解压，用浏览器打开 `docs/demo/index.html`。点左上角菜单搜索和切换对话，点任务步骤展开详情，或在底部切换引擎。上图截自浏览器中的离线演示，使用虚构数据，无需登录，不会连接手机服务或向模型发送消息。
 
 在 Android 的 Termux 上运行三个引擎。Codex 使用独立的 app-server，Claude Code 和 Antigravity 共用另一个常驻后台。Chrome 和独立 APK 都从 `http://127.0.0.1:8787/` 加载 [mobile.html](mobile.html)。终端也可以接入同一个 Codex app-server。
 
