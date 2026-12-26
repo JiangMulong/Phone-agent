@@ -33,9 +33,19 @@ jobs:
           node preview/test-viewer-manage.cjs
       - name: 构建演示并截取示例界面
         run: |
-          if ! fc-list :lang=zh | grep -q .; then
-            echo "::warning::运行环境缺少中文字体，请检查截图中的中文是否正常显示。"
+          if [ -z "$(fc-list :lang=zh)" ]; then
+            fonts="$RUNNER_TEMP/demo-fonts"
+            mkdir -p "$fonts"
+            (
+              cd "$fonts"
+              apt-get download fonts-noto-cjk
+              dpkg-deb -x fonts-noto-cjk_*.deb extracted
+            )
+            export FONTCONFIG_FILE="$fonts/fonts.conf"
+            printf '<fontconfig><include>/etc/fonts/fonts.conf</include><dir>%s</dir></fontconfig>\n' \
+              "$fonts/extracted/usr/share/fonts" > "$FONTCONFIG_FILE"
           fi
+          test -n "$(fc-list :lang=zh)"
           node docs/demo/capture.cjs
       - name: 保存演示截图
         uses: actions/upload-artifact@v4
