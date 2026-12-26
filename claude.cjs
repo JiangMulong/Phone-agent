@@ -5,6 +5,7 @@ const {launch}=require('./claude-run.cjs')
 const home=fs.realpathSync(process.env.HOME)
 const {base}=require('./claude-run.cjs')
 const titles=require('./titles.cjs')
+const voice=require('./voice.cjs'),continuation=require('./voice-continuation.cjs')
 const openai=require('./claude-openai.cjs')
 const {preset,deepseek:official}=require('./claude-tiers.cjs')
 function endpoint(value){
@@ -68,31 +69,79 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
   const {items,queue,...meta}=c
   index.set(c.id,{...meta,queued:queue.length})
  }
- // Only image fields are encoded. Plain text can never name a local file.
+ // Images and recordings share this store. Plain text can never name a local file.
+ const mediaHash=url=>createHash('sha256').update(url).digest('hex')
+ const validRef=ref=>typeof ref==='string'&&/^[a-f0-9]{64}$/.test(ref)
  function storeImage(id,src){
   if(typeof src!=='string')return src
   const dir=root+'/images/'+id
   fs.mkdirSync(dir,{recursive:true,mode:0o700})
-  const image=createHash('sha256').update(src).digest('hex')
+  const image=mediaHash(src)
   if(!fs.existsSync(dir+'/'+image))write(dir+'/'+image,src)
-  return {image}
+  return {image,bytes:src.length}
+ }
+ function mediaPath(id,ref){
+  if(!validId(id)||!validRef(ref))throw Error('附件引用无效')
+  const path=root+'/images/'+id+'/'+ref
+  try{
+   if(fs.realpathSync(path)===path&&fs.lstatSync(path).isFile())return path
+  }catch{}
+  throw Error('附件文件不可用')
  }
  function loadImage(id,src){
   if(typeof src==='string')return src
-  if(!/^[a-f0-9]{64}$/.test(src?.image))throw Error('图片引用无效')
-  return JSON.parse(fs.readFileSync(root+'/images/'+id+'/'+src.image,'utf8'))
+  try{
+   const url=JSON.parse(fs.readFileSync(mediaPath(id,src?.image),'utf8'))
+   if(typeof url==='string'&&mediaHash(url)===src.image)return url
+  }catch{}
+  throw Error('附件文件不可用')
  }
- function visible(id,values){
-  return values.map(v=>typeof v==='string'?v:v.audio?{audio:loadImage(id,v.audio)}:{src:loadImage(id,v.src)})
+ function mediaInfo(id,src){
+  if(typeof src==='string')return {image:mediaHash(src),bytes:src.length}
+  if(!validRef(src?.image))throw Error('附件引用无效')
+  // Legacy files contain a JSON-quoted ASCII data URL. Read only the size.
+  if(!Number.isSafeInteger(src.bytes)||src.bytes<0){
+   try{src.bytes=Math.max(0,fs.statSync(mediaPath(id,src.image)).size-2)}catch{return {image:src.image,bytes:0}}
+  }
+  return src
+ }
+ function visible(id,values,lazy){
+  return values.map(v=>{
+   if(typeof v==='string')return v
+   const key=v.audio?'audio':'src'
+   if(!lazy)return {[key]:loadImage(id,v[key])}
+   const {image,bytes}=mediaInfo(id,v[key])
+   return {[key]:'media:'+image,bytes}
+  })
+ }
+ function* mediaSources(c){
+  for(const [kind,values] of c.items)if(kind==='user'){
+   for(const v of values)if(v?.audio||v?.src)yield v.audio||v.src
+  }
+  for(const m of c.queue){
+   if(m.audio)yield m.audio
+   yield* m.images
+  }
+ }
+ function retrieve(c,ref){
+  if(!validRef(ref))throw Error('附件引用无效')
+  for(const src of mediaSources(c)){
+   if((typeof src==='string'?mediaHash(src):src.image)===ref)return {url:loadImage(c.id,src)}
+  }
+  throw Error('附件不在当前对话中')
+ }
+ // Map the mobile transcript to the same text-only digest used by Codex.
+ function* mediaRecords(c){
+  for(const [kind,parts,phase] of c.items){
+   if(kind==='agent')yield {type:'agentMessage',text:parts,phase}
+   if(kind==='user')yield {type:'userMessage',content:parts.map(v=>
+    typeof v==='string'?{type:'text',text:v}:{type:v.audio?'audio':'image',bytes:mediaInfo(c.id,v.audio||v.src).bytes})}
+  }
  }
  function pruneImages(c){
   const dir=root+'/images/'+c.id
   if(!fs.existsSync(dir))return
-  const keep=new Set(c.queue.flatMap(m=>m.images.map(src=>src.image)))
-  for(const m of c.queue)if(m.audio)keep.add(m.audio.image)
-  for(const [type,values] of c.items)if(type==='user'){
-   for(const v of values)if(v?.src||v?.audio)keep.add((v.src||v.audio).image)
-  }
+  const keep=new Set(Array.from(mediaSources(c),src=>src.image))
   for(const name of fs.readdirSync(dir)){
    if(/^[a-f0-9]{64}$/.test(name)&&!keep.has(name))fs.unlinkSync(dir+'/'+name)
   }
@@ -238,6 +287,8 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
   }
   let prompt
   try{prompt=skills.instructions(c.cwd,stateDir,m.text,!!driver,m.selectedSkills,job.temporary)}catch(e){cleanup();throw e}
+  // Resolve skills only from the new prompt, never from quoted history.
+  if(!driver&&m.previousChat)prompt=m.previousChat+'\n\n本轮请求：\n'+prompt
   const images=m.images.map(src=>loadImage(c.id,src))
   const audio=m.audio?loadImage(c.id,m.audio):undefined
   if(!driver)c.session ||= randomUUID()
@@ -280,7 +331,7 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
    save(c);throw e
   }
  }
- async function api({op,id,turnId,text,images,audio,qid,model,effort,profile,confirmId,projectId='',rev,file:target,token,action,answers,url,key,backend,refresh,tiered=false}){
+ async function api({op,id,turnId,text,images,audio,continueFrom,qid,model,effort,profile,confirmId,projectId='',rev,lazyMedia,ref,file:target,token,action,answers,url,key,backend,refresh,tiered=false}){
   fs.mkdirSync(folder,{recursive:true,mode:0o700})
   if(driver&&['ccConfig','ccSave','ccModels'].includes(op))throw Error('请在 Termux 中使用 agy 登录')
   const cfg=config(op==='ccConfig'||op==='ccSave'?backend:undefined)
@@ -341,12 +392,12 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
    const c=selected&&get(selected.id)
    if(!c&&id)throw Error('会话不存在或已归档')
    const selectedCfg=config(c?.backend)
-   const version=createHash('sha256').update(JSON.stringify([groups,threads,c?.version,selectedCfg.url,!!selectedCfg.key])).digest('hex')
+   const version=createHash('sha256').update(JSON.stringify([lazyMedia===true,groups,threads,c?.version,selectedCfg.url,!!selectedCfg.key])).digest('hex')
    if(rev===version)return {same:true,threadId:c?.id||''}
-   return {threads,projects:groups,threadId:c?.id||'',rev:version,items:c?.items.map(item=>item[0]==='user'?['user',visible(c.id,item[1])]:item)||[],turn:c?.turn,
+   return {mediaLimit:continuation.threshold,voiceLimit:continuation.threshold,threads,projects:groups,threadId:c?.id||'',rev:version,items:c?.items.map(item=>item[0]==='user'?['user',visible(c.id,item[1],lazyMedia===true)]:item)||[],turn:c?.turn,
     agents:c?agents.claudeAgents(c.items):[],agentReadOnly:c?.profile===':read-only',
     backend:selectedCfg.backend,configured:!!driver||!!selectedCfg.key,endpointChanged:!!c&&c.url!==selectedCfg.url,
-    prompts:[...(active.get(c?.id)?.prompts.values()||[])].map(x=>x.card),queuePaused:!!c?.queue.length&&!active.has(c.id),queue:c?.queue.map(m=>[m.id,visible(c.id,parts(m))])||[]}
+    prompts:[...(active.get(c?.id)?.prompts.values()||[])].map(x=>x.card),queuePaused:!!c?.queue.length&&!active.has(c.id),queue:c?.queue.map(m=>[m.id,visible(c.id,parts(m),lazyMedia===true)])||[]}
   }
   const c=get(id),job=active.get(id)
   if(op==='delete'){
@@ -357,10 +408,11 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
   }
   if(op==='unarchive'){c.archived=false;save(c);return {}}
   if(c.archived)throw Error('请先恢复对话')
+  if(op==='media')return retrieve(c,ref)
   if(op==='voiceCheck'){
    if(!driver?.audio(c.model))throw Error('当前模型未确认支持原音')
    driver.executable()
-   return {model:c.model}
+   return {model:c.model,codec:voice.codec}
   }
   if(op==='skills'){
    return skills.list(null,c.cwd,driver?null:root+'/state/'+id,skillEngine)
@@ -399,14 +451,27 @@ function create({driver,root=base+'/mobile',start=launch,projects=()=>require('.
   }else if(op==='send'||op==='steer'){
    let m
    if(audio!==undefined){
-    if(op!=='send'||!driver?.audio(c.model)||model!==c.model||text||images?.length||!require('./voice.cjs').valid(audio))throw Error('原音格式或当前模型无效，未发送')
-    m={audio,text:'',images:[]}
+    if(op!=='send'||!driver?.audio(c.model)||model!==c.model||text||images?.length||!voice.validWav(audio))throw Error('原音格式或当前模型无效，未发送')
+    const sourceTurn=c.turn?.turn_id,cwd=c.cwd
+    const encoded=await voice.compress(audio)
+    if(cache.get(id)!==c||c.archived||c.cwd!==cwd||c.model!==model||active.get(id)!==job||c.turn?.turn_id!==sourceTurn)
+     throw Error('压缩期间对话状态或模型已变化，语音未发送')
+    m={audio:encoded,text:'',images:[]}
    }else m=message(text,images)
    if(driver&&op==='steer')throw Error('Antigravity 不支持轮内插入，请使用排队')
    if(skills.mentions(m.text).length){
     const cwd=c.cwd
     m.selectedSkills=await skills.resolve(null,cwd,driver?null:root+'/state/'+id,skillEngine,m.text)
     if(cache.get(id)!==c||c.archived||c.cwd!==cwd||active.get(id)!==job)throw Error('对话状态已变化，请重新发送')
+   }
+   if(continueFrom!==undefined){
+    if(op!=='send'||!continueFrom||job||c.queue.length||c.turn?.turn_id!==continueFrom||c.turn.status==='inProgress')
+     throw Error('原对话已变化或有排队消息，未自动续聊')
+    const {name,value}=continuation.prepare(mediaRecords(c),c.title)
+    const nextChat={id:randomUUID(),cwd:c.cwd,projectId:c.projectId,profile:c.profile,...route(c),
+     title:name,renamed:true,items:[],queue:[]}
+    begin(nextChat,{...m,previousChat:value})
+    return {ok:true,continuedThreadId:nextChat.id}
    }
    if(op==='steer'){
     if(!job?.process||job.stopped||job.result||c.turn.turn_id!==turnId)throw Error('该轮尚未启动或已结束')

@@ -2,6 +2,16 @@
 
 [项目首页](../README.md) · [开发规范与测试](CONTRIBUTING.md) · [Agent 注意事项](../AGENTS.md)
 
+## 历史附件和自动续聊
+
+三个引擎的 `read` 支持 `lazyMedia: true`，按会话返回 `{src: "media:…", bytes}` 或 `{audio: "media:…", bytes}`。旧客户端不传参数仍返回完整数据。图片靠近聊天区 240 px 时请求，语音点击时优先请求，合计最多 3 个并发。使用原有鉴权 POST 的 `media` 操作传会话 ID 和 64 位十六进制引用。服务端验证会话与附件归属，客户端复核引擎、对话和占位元素。不要把令牌或附件放进 URL。
+
+Claude Code 和 Antigravity 复用各会话已有的哈希文件。Codex 的 `codex-media.cjs` 使用独立临时 SQLite 存储，最多保留最近 4 个会话的缓存，首次逐条提取，后续按消息标识和更新序号复用。撤回队列、归档或删除后清除对应缓存，桥接退出后可由原记录重建。原库始终只读。冷启动仍有本机解析成本。
+
+本机 Codex 0.180.0 的 UserInput 支持音频和图片 fileId。隔离回环测试验证有效字段透传，未验证线上文件权限。本机协议没有找到通用媒体上传接口，thread/attachment/add 管理会话关联，deferImages 仅处理部分历史图片。当前模型请求继续用原有内联数据，不把本机引用当成服务商文件 ID。只含外部 fileId 的旧消息无法在本机还原内容或确定大小。
+
+`mediaLimit` 和兼容字段 `voiceLimit` 按 data URL 的 ASCII 字符数计量。仅返回 voiceLimit 的旧服务按原音计量。网页合计历史和队列，并估算草稿风险。后端在收到 `continueFrom` 时检查源轮次、空闲、队列和已存附件。三个引擎共用 `voice-continuation.cjs` 生成最近 8 组问答摘录。Codex 用不可信 additionalContext，其他引擎只在新会话首条出站请求中加背景，不改变手机记录。Claude Code 仍只接收转写文字。未确认发送结果时从侧栏核对，避免重复提交。
+
 ## 1. 从一次请求理解架构
 
 ```text

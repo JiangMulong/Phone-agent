@@ -22,6 +22,13 @@
 
 以下命令从项目根目录运行。修改纯文档时以链接、路径和命令核对为主，无需启动集成测试或重签 APK。
 
+### 历史附件、语音和续聊
+
+- `node test-codex-media.cjs` 使用内存历史库检查混合附件、旧字段、缓存复用与回收、隔离、撤回和阈值。`node test-voice-continuation.cjs` 使用独立 Codex 和回环模型检查原记录、旧附件隔离、过期拒绝和模拟 fileId 透传。
+- `node test-engine-media.cjs` 使用临时目录与模拟进程检查 Claude Code、Antigravity 的按需读取、旧版文件、越权引用、符号链接和续聊。`node test-agy-continuation.cjs` 使用模拟 CLI 检查项目、权限、原音与文字衔接。
+- `node test-voice-encoding.cjs` 验证 Opus 和旧录音解码，`node test-voice-steer.cjs` 验证发送、排队、插入和模型重试。
+- 在 jsdom 26 下运行 `node test-claude-ui.cjs`、`node test-voice.cjs`，检查三引擎滚动加载、语音点播、播放节点复用、请求并发、失败重试、混合计量和单次跳过。真机另测 WebView 播放授权、快速滚动和连续播放。
+
 ### A. 静态检查
 
 ```sh

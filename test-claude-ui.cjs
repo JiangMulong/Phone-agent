@@ -1,11 +1,17 @@
 const {JSDOM}=require('jsdom')
 const fs=require('node:fs'),assert=require('node:assert/strict')
 const html=fs.readFileSync('mobile.html','utf8').replace(/<script src="\/([^"]+)"><\/script>/g,(_,name)=>'<script>'+fs.readFileSync(name,'utf8')+'</script>')
-const calls=[],requests=[]
+const calls=[],requests=[],observed=new Set()
+let intersect
 let configured=false,failClaude='',mixed=false
 const routes=[]
 const bridge={instance:'first',active:2}
 const dom=new JSDOM(html,{runScripts:'dangerously',url:'http://127.0.0.1:8787/',beforeParse(w){
+ w.IntersectionObserver=class{
+  constructor(fn){intersect=fn}
+  observe(node){observed.add(node)}
+  unobserve(node){observed.delete(node)}
+ }
  w.matchMedia=()=>({matches:false,addEventListener(){}})
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true}
  w.HTMLDialogElement.prototype.close=function(){this.open=false;this.onclose?.()}
@@ -369,6 +375,84 @@ async function test(){
  assert.match(confirmations[0],/配对码会失效/)
  assert.deepEqual(requests.filter(r=>r.op==='bridgeRestart'),[{op:'bridgeRestart',id:'',confirmId:'first'}])
  assert.match($('restartNotice').textContent,/桥接已重启/)
+ for(const provider of ['codex','antigravity','claude']){
+  w.eval("engine='"+provider+"';data.items=[['agent','first'],['user',[{audio:'data:audio/ogg;base64,YWJj'}]],['agent','response']];render(data)")
+  const player=$('log').querySelector('audio')
+  assert(player&&player.preload==='none')
+  const observer=new w.MutationObserver(()=>{})
+  observer.observe($('log'),{subtree:true,childList:true,attributes:true,attributeFilter:['src']})
+  player.currentTime=1.5
+  w.eval("data.items=JSON.parse(JSON.stringify(data.items));data.items[2][1]+=' more';render(data);data.items.unshift(['step','added']);render(data);render(data)")
+  assert.equal($('log').querySelector('audio'),player)
+  assert.equal(player.currentTime,1.5)
+  assert.match($('log').textContent,/response more/)
+  assert(!observer.takeRecords().some(r=>r.target===player||[...r.removedNodes].some(n=>n.contains(player))))
+  observer.disconnect()
+  w.eval("data.items=[];render(data)")
+  assert(!player.isConnected)
+ }
+ assert(requests.some(r=>r.op==='read'&&r.lazyMedia===true))
+ const mediaRequests=[],played=[]
+ w.HTMLMediaElement.prototype.play=async function(){played.push(this)}
+ const recorded=w.fetch
+ w.fetch=(url,options)=>{
+  const body=JSON.parse(options.body)
+  const req=body.claude||body.antigravity||body
+  if(req.op!=='media')return recorded(url,options)
+  return new Promise(resolve=>mediaRequests.push({
+   req,provider:req===body?'codex':body.op,
+   reply:url=>resolve({ok:!!url,json:async()=>url?{url}:{error:'unavailable'}})
+  }))
+ }
+ const imageRef='a'.repeat(64),audioRef='b'.repeat(64)
+ const imageURL='data:image/png;base64,YWJj',audioURL='data:audio/ogg;base64,YWJj'
+ w.parts=[{src:'media:'+imageRef,bytes:4000000},{audio:'media:'+audioRef,bytes:2000000}]
+ for(const provider of ['codex','claude','antigravity']){
+  w.eval("engine='"+provider+"';data.items=[['user',parts]];data.mediaLimit=6000000;data.threadId=id;data.queue=[];data.turn={status:'completed',turn_id:'media-turn'};data.threads[0].health={type:'idle'};data.threads[0].shared=true;render(data);updateBar()")
+  assert.equal(w.eval('continueFrom()'),'media-turn')
+  assert.equal(mediaRequests.length,0)
+  const image=$('log').querySelector('.loadImage'),audio=$('log').querySelector('.loadAudio')
+  assert(observed.has(image)&&!observed.has(audio))
+  intersect([{target:image,isIntersecting:false}])
+  assert.equal(mediaRequests.length,0)
+  intersect([{target:image,isIntersecting:true}])
+  const first=mediaRequests.shift()
+  assert.equal(first.req.id,w.eval('id'))
+  assert.equal(first.req.ref,imageRef)
+  assert.equal(first.provider,provider)
+  first.reply(null);await settle()
+  assert.match(image.textContent,/重试/)
+  image.click();mediaRequests.shift().reply(imageURL);await settle()
+  assert.equal($('log').querySelector('img').src,imageURL)
+  audio.click();audio.click()
+  assert.equal(mediaRequests.length,1)
+  const sound=mediaRequests.shift()
+  assert.equal(sound.req.ref,audioRef)
+  sound.reply(audioURL);await settle()
+  const player=$('log').querySelector('audio')
+  assert.equal(player.src,audioURL);assert.equal(played.pop(),player)
+  w.eval('render(data)')
+  assert.equal($('log').querySelector('audio'),player)
+ }
+ w.eval("data.items=[['user',[{src:'abc'},{audio:'abcd'}]]];data.queue=[['q',[{src:'ef'}]]];render(data)")
+ assert.equal(w.eval('data.mediaBytes'),9)
+ w.eval("data.mediaLimit=10;images=['abc'];preview()")
+ assert(!$('pictureRisk').hidden)
+ w.eval("images=[];preview();delete data.mediaLimit;render(data)")
+ assert($('pictureRisk').hidden)
+ assert.equal(w.eval('data.mediaBytes'),4)
+ w.eval("data.items=[['user',[...Array(7).fill(parts[0]),parts[1]]]];render(data)")
+ $('log').querySelector('.loadAudio').click()
+ intersect([...$('log').querySelectorAll('.loadImage')].map(target=>({target,isIntersecting:true})))
+ assert.equal(mediaRequests.length,3)
+ w.eval("data.items=[];render(data)")
+ for(const r of mediaRequests.splice(0))r.reply(r.req.ref===imageRef?imageURL:audioURL)
+ await settle()
+ assert.equal(played.length,0)
+ assert.equal(mediaRequests.length,0)
+ assert.equal(observed.size,0)
+ console.log('三引擎图片按需读取、语音点播、重试、并发限制、切换隔离、混合计量及旧后台兼容通过')
+ console.log('刷新、流式回复、前插步骤都保留音频控件及播放进度，移除消息后释放')
  console.log('旧版保护、常驻后台重启提示、无中断请求及桥接重连通过')
  console.log('多选提问与队列控制通过')
  console.log('三处新建入口、引擎固定、首次配置、权限提示、取消、防重复和失败重试通过')

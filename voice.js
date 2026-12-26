@@ -1,6 +1,18 @@
 (()=>{
  const dialog=$('voiceDialog'),send=$('voiceSend'),asText=$('voiceText'),cancel=$('voiceCancel'),status=$('voiceStatus')
  const retry=$('voiceRetry'),hint=$('voiceHint')
+ const risk=$('voiceRisk')
+ function updateRisk(s){
+  if(!risk||!data?.voiceLimit||!s.model||s.submit)return
+  const frames=Math.ceil((s.length+156)/480)
+  const encoded=s.opus?22+4*Math.ceil((91+frames*51+27*Math.ceil(frames/50))/3):s.mp3?(Math.ceil(s.length/576)+2)*192+23:4*Math.ceil((44+2*s.length)/3)+22
+  const bytes=(data.mediaBytes||0)+encoded
+  const size=(bytes/1e6).toFixed(1)
+  if(bytes<data.voiceLimit||s.warnedSize===size)return
+  s.warnedSize=size
+  risk.textContent=s.continueFrom?'本次会在新对话中发送，只带最近文字摘录，不带旧附件。':'累计附件编码后约 '+size+' MB。重连可能超时，建议转文字。压缩上下文仍可能保留附件。'
+  risk.hidden=false
+ }
  const mode=$('voiceMode'),queue=$('voiceQueue'),steer=$('voiceSteer')
  function canInsert(s){
   const thread=data?.threads.find(t=>t.id===s.id)
@@ -121,14 +133,23 @@
     body.turnId=s.turnId
     if(s.provider==='codex'&&s.asText)body.voiceInsert=true
    }
+   if(!s.insert){
+    if(s.continueFrom!==continueFrom())return keepRecording(s)
+    body.continueFrom=s.continueFrom
+   }
    s.sending=pending=true
    cancel.disabled=true;status.textContent='正在发送…';updateBar()
-   await api(s.insert?'steer':'send',body,s.provider)
-   finish(s,s.insert?(s.provider==='claude'?'已提交补充消息':'Codex 已接收补充消息，等待模型处理'):'语音已提交');poll()
+   const result=await api(s.insert?'steer':'send',body,s.provider)
+   finish(s,s.insert?(s.provider==='claude'?'已提交补充消息':'Codex 已接收补充消息，等待模型处理'):'语音已提交')
+   await followContinuation(result);poll()
   }catch(e){
    if(valid(s)&&['TypeError','TimeoutError','AbortError','SyntaxError','NetworkError'].includes(e.name))return disconnected(s)
    if(valid(s)&&s.insert&&e.message==='Codex 正在重试模型请求，未插入')return keepRecording(s,true)
-   if(valid(s)&&s.insert&&/当前任务已结束或已切换，未插入|该轮尚未启动或已结束/.test(e.message))return keepRecording(s)
+   if(valid(s)&&s.insert&&/正在压缩上下文|当前任务已结束或已切换，未插入|该轮尚未启动或已结束/.test(e.message))return keepRecording(s)
+   if(valid(s)&&(s.continueFrom||/压缩.*未发送|原音压缩失败|原音编码不完整/.test(e.message))){
+    if(e.message.includes('未确认续聊'))return disconnected(s)
+    keepRecording(s);status.textContent=e.message;return
+   }
    finish(s,e.message)
   }
   finally{if(s.sending){s.sending=pending=false;updateBar()}}
@@ -155,6 +176,7 @@
   clearTimeout(s.startup)
   const part=resample(s,chunk).subarray(0,limit-s.length)
   s.chunks.push(part);s.length+=part.length
+  updateRisk(s)
   if(!s.sound)s.sound=part.some(x=>Math.abs(x)>45)
   status.textContent='录音中 · '+(s.length/rate).toFixed(1)+' 秒'
   if(s.length===limit){ready(s);if(s.submit)transmit(s)}
@@ -163,6 +185,7 @@
   if(session!==s||s.ready)return
   session=null;release(s)
   mode.hidden=true
+  if(risk)risk.hidden=true
   status.textContent='未能录音'
   hint.textContent=message
   send.hidden=asText.hidden=true
@@ -206,7 +229,9 @@
   if(engine==='claude'&&data.endpointChanged)return warn('API 地址已更换，请新建对话')
   if(nativeApp&&!navigator.userAgent.includes('Voice/1'))return warn('请覆盖安装 Codex 1.4 或更新版以启用麦克风')
   const s=session={id,provider:engine,epoch,chunks:[],length:0,phase:0,sum:0,requesting:true}
+  if(risk){risk.hidden=true;risk.textContent=''}
   s.turnId=data.turn?.turn_id
+  s.continueFrom=continueFrom()
   mode.hidden=!canInsert(s)
   steer.disabled=queue.disabled=false
   selectMode(false)
@@ -244,9 +269,10 @@
      return null
     })
     if(!valid(s)||s.submit||!cfg?.model)return
-    s.model=cfg.model
+    s.model=cfg.model;s.mp3=cfg.codec==='mp3';s.opus=cfg.codec==='opus'
+    updateRisk(s)
     send.hidden=false;send.disabled=asText.disabled
-    hint.textContent='最长 60 秒。可直接发送原音，或在本机识别中文后仅发送文字。'
+    hint.textContent=s.opus||s.mp3?'最长 60 秒。原音自动压缩为 '+(s.opus?'Opus':'MP3')+'，也可在本机转文字。':'最长 60 秒。可直接发送原音，或在本机识别中文后仅发送文字。'
    }
   }catch(e){
    const app=nativeApp?'Codex':'Chrome'

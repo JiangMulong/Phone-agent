@@ -33,7 +33,7 @@ function hint(text){
  if(/quota|credit|limit/i.test(text))return '请检查 Antigravity 账户额度。'
  return 'Antigravity 未成功完成，请在 Termux 检查 agy 版本、登录和网络。'
 }
-function launch({command=binary(),cwd,session,resume,config,effort,profile,text,onEvent}){
+function launch({command=binary(),cwd,session,resume,config,effort,profile,text,onEvent,rules}){
  const args=['--input-format','stream-json','--output-format','stream-json','--mode','default']
  if(resume)args.push('--conversation',session)
  if(config.model!=='default')args.push('--model',config.model)
@@ -78,12 +78,18 @@ function launch({command=binary(),cwd,session,resume,config,effort,profile,text,
   })
  })
  child.send({command,args},err=>{if(err)stop()})
- child.stdin.end(JSON.stringify({event:'user',message:{content:text}})+'\n')
+ child.stdin.end(JSON.stringify({event:'user',message:{content:rules?rules.prompt(text):text}})+'\n',rules?.written)
  return {stop,done}
 }
 function create({root=home+'/.local/share/antigravity-mobile',scratch=home+'/Antigravity',projects,command}={}){
  const executable=()=>command||binary()
  const driver={executable,audio:require('./agy-media.cjs').supports,models:current=>models(executable(),current)}
- return require('./claude.cjs').create({root,scratch,projects,driver,start:opts=>(opts.audio||opts.images?.length?require('./agy-media.cjs').launch:launch)({...opts,command:executable()})})
+ function start(opts){
+  const background=opts.previousChat
+  const rules=background?{prompt:text=>background+'\n\n当前用户消息：\n'+text}:undefined
+  const run=opts.audio||opts.images?.length?require('./agy-media.cjs').launch:launch
+  return run({...opts,command:executable(),rules})
+ }
+ return require('./claude.cjs').create({root,scratch,projects,driver,start})
 }
 module.exports={create,launch,modelOK}

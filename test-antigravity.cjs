@@ -32,7 +32,7 @@ if(args[0]==='acp'){
     update('图片成功')
     return reply({stopReason:'end_turn'})
    }
-   if(p.sessionId!==sessionId||!t.text.includes('复述')||a.type!=='audio'||a.mimeType!=='audio/wav'||Buffer.from(a.data,'base64').length!==48044)process.exit(1)
+   if(p.sessionId!==sessionId||!t.text.includes('复述')||a.type!=='audio'||a.mimeType!=='audio/ogg'||Buffer.from(a.data,'base64').toString('ascii',0,4)!=='OggS')process.exit(1)
    update('原音成功')
    return reply({stopReason:'end_turn'})
   }
@@ -85,17 +85,20 @@ process.stdin.on('data',c=>data+=c).on('end',()=>{
   wav.writeUInt16LE(2,32);wav.writeUInt16LE(16,34);wav.write('data',36);wav.writeUInt32LE(48000,40)
   const audio='data:audio/wav;base64,'+wav.toString('base64')
   await call('settings',{model:'gemini-helium-medium',effort:'medium'})
-  const {model}=await call('voiceCheck')
+  const {model,codec}=await call('voiceCheck')
+  assert.equal(codec,'opus')
   await assert.rejects(call('send',{audio,model:'default'}))
   await assert.rejects(call('send',{audio:'bad',model}))
   await send('before')
   await call('send',{audio,model})
   const queued=await call('read')
-  assert(queued.queue[0][1][0].audio===audio)
+  const compressed=queued.queue[0][1][0].audio
+  assert(require('./voice-ogg.cjs').unpack(compressed))
+  assert(compressed.length<audio.length/10)
   await call('settings',{model:'default',effort:'default'})
   const result=await wait('completed')
   assert.equal(result.items.at(-1)[1],'原音成功')
-  assert((await create(options)({op:'read',id})).items.at(-2)[1][0].audio===audio)
+  assert((await create(options)({op:'read',id})).items.at(-2)[1][0].audio===compressed)
   const images=['data:image/webp;base64,YWJj','data:image/png;base64,YWJj']
   await call('settings',{model:'gemini-helium-medium',effort:'default'})
   await call('send',{images,text:'测试图片'})

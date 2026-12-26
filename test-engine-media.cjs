@@ -1,0 +1,83 @@
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const {createHash}=require('node:crypto')
+const {create}=require('./claude.cjs')
+const {threshold}=require('./voice-continuation.cjs')
+const root=fs.mkdtempSync(process.env.HOME+'/engine-media-'),scratch=root+'/work'
+const hash=url=>createHash('sha256').update(url).digest('hex')
+const image='data:image/png;base64,'+'YWFh'.repeat(750000)
+const nextImage='data:image/webp;base64,QUJD'
+const clip='data:audio/ogg;base64,'+'QUJD'.repeat(750000)
+async function test(){
+ const jobs=[]
+ const open=driver=>create({root,scratch,driver,projects:()=>[],start:opts=>{
+  jobs.push(opts)
+  return {done:new Promise(resolve=>opts.finish=resolve)}
+ }})
+ const api=open()
+ await api({op:'ccSave',key:'test-only',url:'https://example.org',model:'sample'})
+ const {threadId:id}=await api({op:'new'})
+ const {threadId:other}=await api({op:'new'})
+ const read={op:'read',id,lazyMedia:true}
+ const ref=hash(image),media={op:'media',id,ref}
+ await api({op:'settings',id,model:'custom',effort:'high'})
+ await api({op:'send',id,text:'old question',images:[image,image]})
+ await api({op:'send',id,text:'queued',images:[nextImage]})
+ const history=await api(read)
+ assert.equal(history.mediaLimit,threshold)
+ assert(JSON.stringify(history).length<10000)
+ assert.deepEqual(history.items[0][1][1],{src:'media:'+ref,bytes:image.length})
+ assert.deepEqual(history.queue[0][1][1],{src:'media:'+hash(nextImage),bytes:nextImage.length})
+ assert.equal((await api(media)).url,image)
+ assert.equal((await api({...media,ref:hash(nextImage)})).url,nextImage)
+ assert.equal((await api({...read,rev:history.rev})).same,true)
+ assert.equal((await api({...read,lazyMedia:false,rev:history.rev})).items[0][1][1].src,image)
+ await assert.rejects(api({...media,ref:'../'+ref}))
+ await assert.rejects(api({...media,id:other}),/当前对话/)
+ await api({op:'cancel',id,qid:history.queue[0][0]})
+ await assert.rejects(api({...media,ref:hash(nextImage)}))
+ jobs[0].onEvent({type:'result',result:'old answer @{missing}'})
+ jobs[0].finish()
+ await new Promise(setImmediate)
+ const file=root+'/sessions/'+id,original=fs.readFileSync(file,'utf8')
+ const dir=root+'/images/'+id+'/'
+ assert.equal(fs.readdirSync(dir).length,1)
+ const cont={op:'send',id,text:'next',images:[nextImage],continueFrom:history.turn.turn_id}
+ await assert.rejects(api({...cont,op:'steer'}))
+ await assert.rejects(api({...cont,continueFrom:'stale'}))
+ const {continuedThreadId}=await api(cont)
+ assert(continuedThreadId&&continuedThreadId!==id)
+ const job=jobs[1]
+ assert.equal(job.config.model,'custom')
+ assert.equal(job.effort,'high')
+ assert.notEqual(job.session,jobs[0].session)
+ assert.match(job.text,/old answer/)
+ assert(job.text.endsWith('next')&&!job.text.includes('data:image'))
+ assert.deepEqual(job.images,[nextImage])
+ assert.equal(fs.readFileSync(file,'utf8'),original)
+ assert.equal((await api({...read,id:continuedThreadId})).items[0][1][0],'next')
+ job.finish()
+ await new Promise(setImmediate)
+ // Legacy inline + old separately stored files without byte metadata.
+ const raw=JSON.parse(original)
+ raw.backend='antigravity';delete raw.url
+ raw.items[0][1]=['old question',{audio:clip},{src:{image:ref}}]
+ fs.writeFileSync(file,JSON.stringify(raw))
+ const agy=open({executable(){},audio:()=>true})
+ const lazy=await agy(read)
+ assert.equal(lazy.items[0][1][1].audio,'media:'+hash(clip))
+ assert.equal(lazy.items[0][1][2].bytes,image.length)
+ assert.equal((await agy({...media,ref:hash(clip)})).url,clip)
+ assert((await agy(cont)).continuedThreadId)
+ assert.match(jobs[2].previousChat,/old answer/)
+ assert(!jobs[2].previousChat.includes('data:'))
+ jobs[2].finish()
+ await new Promise(setImmediate)
+ fs.renameSync(dir+ref,root+'/external')
+ fs.symlinkSync(root+'/external',dir+ref)
+ await assert.rejects(agy(media),/不可用/)
+ fs.unlinkSync(dir+ref)
+ assert((await open({executable(){}})(read)).items.length)
+ await assert.rejects(agy(media),/不可用/)
+ console.log('Claude 与 Antigravity 附件延迟读取、归属校验、旧格式及纯文字续聊通过')
+}
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(root,{recursive:true,force:true}))

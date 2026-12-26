@@ -5,7 +5,7 @@ const {spawn}=require('node:child_process')
 const {createInterface}=require('node:readline')
 const {randomUUID}=require('node:crypto')
 const assert=require('node:assert/strict')
-const {valid}=require('./voice.cjs')
+const {valid,compress}=require('./voice.cjs')
 
 function tone(){
  const b=Buffer.alloc(48044)
@@ -16,8 +16,9 @@ function tone(){
  return 'data:audio/wav;base64,'+b.toString('base64')
 }
 
-async function verify(retry){
- const url=tone()
+async function verify(retry,opus=false,direct=false){
+ const url=opus?await compress(tone()):tone()
+ const queued=opus&&retry
  assert(valid(url))
  const dir=fs.mkdtempSync(os.tmpdir()+'/voice-steer-')
  let release,started,completed,rejectFailure,child,done,timer
@@ -89,18 +90,24 @@ stream_max_retries=0
   await Promise.race([failure,(async()=>{
    await call('initialize',{clientInfo:{name:'voice_steer_test',version:'1'},capabilities:{experimentalApi:true}})
    send({method:'initialized'})
-   const {thread,modelProvider}=await call('thread/start',{cwd:dir,ephemeral:true,modelProvider:'localtest',model:'gpt-6.3-astra',sandbox:'read-only'})
+   const {thread,modelProvider}=await call('thread/start',{cwd:dir,ephemeral:!queued,modelProvider:'localtest',model:'gpt-6.3-astra',sandbox:'read-only'})
    assert.equal(modelProvider,'localtest')
-   const {turn}=await call('turn/start',{threadId:thread.id,input:[{type:'text',text:'sample',text_elements:[]}]})
+   const input=[{type:'audio',url}],clientUserMessageId=randomUUID()
+   const {turn}=await call('turn/start',{threadId:thread.id,input:direct?input:[{type:'text',text:'sample',text_elements:[]}]})
    await first
-   const ack=await call('turn/steer',{threadId:thread.id,expectedTurnId:turn.id,input:[{type:'audio',url}],clientUserMessageId:randomUUID()})
-   assert(ack.turnId===turn.id)
+   if(queued){
+    const {queuedSubmission}=await call('thread/queue/add',{threadId:thread.id,input,clientUserMessageId})
+    await require('./queue-steer.cjs')(call,{threadId:thread.id,turnId:turn.id,qid:queuedSubmission.id})
+   }else if(!direct){
+    const ack=await call('turn/steer',{threadId:thread.id,expectedTurnId:turn.id,input,clientUserMessageId})
+    assert(ack.turnId===turn.id)
+   }
    release()
    const result=await finished
    assert(turns.length===1&&turns[0]===turn.id&&result.id===turn.id)
    assert.equal(result.status,'completed')
-   assert.deepEqual(requests,retry?['text','text','audio']:['text','audio'])
-   console.log('Codex 原音插入'+(retry?'（首个请求 503 后重试）':'')+'通过，同一轮模型收到完整音频并正常结束')
+   assert.deepEqual(requests,direct?['audio']:retry?['text','text','audio']:['text','audio'])
+   console.log('Codex '+(opus?'Opus':'WAV')+' '+(direct?'原音发送':queued?'排队后插入':'原音插入')+(retry?'（首个请求 503 后重试）':'')+'通过，同一轮模型收到完整音频并正常结束')
   })()])
  }finally{
   clearTimeout(timer)
@@ -110,4 +117,8 @@ stream_max_retries=0
   fs.rmSync(dir,{recursive:true,force:true})
  }
 }
-verify(false).then(()=>verify(true)).catch(e=>{console.error(e.message.slice(0,240));process.exitCode=1})
+async function run(){
+ await verify(false,true,true)
+ for(const opus of [false,true])for(const retry of [false,true])await verify(retry,opus)
+}
+run().catch(e=>{console.error(e.message.slice(0,240));process.exitCode=1})

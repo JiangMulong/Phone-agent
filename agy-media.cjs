@@ -3,7 +3,7 @@ const {fork}=require('node:child_process')
 const {createInterface}=require('node:readline')
 const voice=require('./voice.cjs')
 const supports=model=>model==='default'||/^gemini-/i.test(model)
-function launch({command,cwd,session,resume,config,effort,profile,audio,images=[],text,onEvent}){
+function launch({command,cwd,session,resume,config,effort,profile,audio,images=[],text,onEvent,rules}){
  const media=audio?'原音':'图片'
  if(!audio&&!images.length)throw Error('附件为空')
  if(audio&&(!voice.valid(audio)||!supports(config.model)))throw Error('原音或模型无效')
@@ -42,10 +42,10 @@ function launch({command,cwd,session,resume,config,effort,profile,audio,images=[
  })
  child.stderr.resume()
  child.stdin.on('error',failed)
- function write(value){child.stdin.write(JSON.stringify({jsonrpc:'2.0',...value})+'\n')}
+ function write(value,written){child.stdin.write(JSON.stringify({jsonrpc:'2.0',...value})+'\n',written)}
  function call(method,params,next){
   pending={id:++seq,method,next}
-  write({id:seq,method,params})
+  write({id:seq,method,params},method==='session/prompt'?rules?.written:undefined)
  }
  function prompt(){
   if(!resume)onEvent({type:'session',id:sid})
@@ -53,11 +53,12 @@ function launch({command,cwd,session,resume,config,effort,profile,audio,images=[
   watch(180000)
   const prompt=audio?[
    {type:'text',text:'请先用文字复述这条语音的内容，再回答或执行。听不清的关键信息请先确认，不要猜测。'},
-   {type:'audio',mimeType:'audio/wav',data:audio.slice(audio.indexOf(',')+1)}
+   {type:'audio',mimeType:audio.slice(5,audio.indexOf(';')),data:audio.slice(audio.indexOf(',')+1)}
   ]:[
    {type:'text',text:text?.trim()?text:'请描述所附图片。'},
    ...images.map(src=>({type:'image',mimeType:src.slice(5,src.indexOf(';')),data:src.slice(src.indexOf(',')+1)}))
   ]
+  if(rules)prompt[0].text=rules.prompt(prompt[0].text)
   call('session/prompt',{sessionId:sid,prompt},result=>result.stopReason==='end_turn'&&received?finish():failed())
  }
  function configure(result){

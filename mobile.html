@@ -141,13 +141,17 @@ footer #send,footer #stop{margin-left:0}
 #voiceMode [aria-pressed=true]{background:var(--surface);color:var(--accent);font-weight:600}
 #voiceText{color:var(--accent);background:var(--soft);font-weight:600}
 #voiceDialog p{font-size:14px;color:var(--muted)}
-#voiceSend{color:var(--surface);background:var(--accent);font-weight:600}
+#voiceNext:not([hidden]){display:flex;gap:8px;align-items:center;padding:7px 10px;background:var(--soft);border-radius:12px;color:var(--ink);font-size:.88rem}
+#voiceNext button{flex:none;color:var(--accent);padding:8px 4px}
+#voiceRisk{color:var(--accent);font-weight:600}
+#voiceRisk[hidden]~.row #voiceSend,#voiceRisk:not([hidden])~.row #voiceText{color:var(--surface);background:var(--accent);font-weight:600}
+.user .loadImage{display:block;width:180px;max-width:100%;min-height:124px;background:var(--soft);border-radius:10px}
 .user audio{display:block;max-width:100%;height:42px}
 @media(max-width:360px){footer{gap:4px}footer #enqueue,footer #steer{padding:0 5px}}
 </style><link rel="stylesheet" href="/claude.css"><link rel="stylesheet" href="/agents.css"><link rel="stylesheet" href="/prompts.css"><link rel="stylesheet" href="/preview/viewer.css">
 <header><button id=menu aria-label="对话列表">☰</button><div id=titlebox><small id=projectTag></small><b id=title>Codex</b><small><span id=dot>●</span> <span id=sub>连接 Termux…</span></small></div><button id=create>＋ 新建</button><button id=agentOpen>子 Agent</button></header>
 <main id=log></main><button id=down hidden>↓</button>
-<section id=bottom><div id=requests aria-live=polite></div><div id=queue></div><div id=toast></div><div id=info></div><div id=bar><span id=state role=status>连接中</span><span id=clock></span><button hidden id=resume>重启对话</button></div><div id=compose><div id=pics></div><div id=suggestions hidden role=listbox aria-label="技能和命令"></div><textarea id=msg rows=1 placeholder="给 Codex 发消息"></textarea>
+<section id=bottom><div id=requests aria-live=polite></div><div id=queue></div><div id=toast></div><div id=info></div><div id=voiceNext hidden><span id=voiceNextHint></span><button id=voiceStay></button></div><div id=bar><span id=state role=status>连接中</span><span id=clock></span><button hidden id=resume>重启对话</button></div><div id=compose><div id=pics></div><small id=pictureRisk role=status hidden></small><div id=suggestions hidden role=listbox aria-label="技能和命令"></div><textarea id=msg rows=1 placeholder="给 Codex 发消息"></textarea>
 <footer><input hidden type=file multiple accept="image/*" id=file><button id=add aria-label="添加图片">＋</button><button id=model>模型与推理 ▾</button><button id=voice aria-label="录制语音" title="录制语音"><svg viewBox="0 0 24 24" width="22" height="22" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" fill="none" aria-hidden="true"><rect x="9" y="2" width="6" height="13" rx="3"/><path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3"/></svg></button><button id=send aria-label="发送">↑</button><button hidden id=enqueue>排队</button><button hidden id=steer title="补充给当前任务">插入</button><button hidden id=stop aria-label="打断当前任务" title="打断当前任务"></button></footer></div></section>
 <dialog id=pairDialog style="background:var(--surface);color:var(--ink);border:0;border-radius:18px;width:min(90vw,350px)"><strong>连接本机Codex</strong><p>在已授权的 Chrome 页面打开「☰ → 设置 → 安装与配对」，点「生成配对码」，然后在这里输入 8 位数字。</p><input id=pinCode inputmode=numeric maxlength=8 placeholder="8 位配对码" style="width:100%;background:var(--soft);padding:10px"><button style="margin:12px 0;background:#b6f1d3;color:#10291e" id=connectApp>连接</button><small id=pairError></small></dialog>
 <template id=codexIcon><svg class="engineIcon codex" role="img" aria-label="Codex" viewBox="0 0 20 20"><title>Codex</title><rect x="1" y="1" width="18" height="18" rx="5" fill="currentColor"/><path d="m5 6 4 4-4 4m5-1h5" fill="none" stroke="white" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg></template>
@@ -171,6 +175,8 @@ footer #send,footer #stop{margin-left:0}
 <div class=settingsGroup>
 <button id=chatDefault aria-describedby=defaultScope><span>新对话默认 YOLO</span><strong id=defaultLabel>读取中</strong></button>
 </div>
+<div class=settingsGroup id=voicePreference hidden><button id=voiceAuto aria-describedby=voiceAutoHelp><span>附件过多时自动续聊</span><strong id=voiceAutoLabel></strong></button></div>
+<small id=voiceAutoHelp hidden><span id=mediaKinds>图片和语音</span>累计达到 <span id=voiceLimitLabel></span> 后，空闲时下一条消息会在同项目新对话中发送。只带最近 8 轮文字摘录，旧附件和完整历史留在原对话。设置仅对本机页面生效。</small>
 <small id=settingsNotice role=status></small>
 <small>本机服务</small>
 <div class=settingsGroup>
@@ -228,6 +234,7 @@ footer #send,footer #stop{margin-left:0}
 <dialog id=voiceDialog aria-label="语音消息">
 <strong id=voiceStatus>正在准备…</strong>
 <p id=voiceHint>最长 60 秒。中文在本机识别。</p>
+<p id=voiceRisk role=status hidden></p>
 <div id=voiceMode hidden role=group aria-label="任务运行时的发送方式"><button id=voiceQueue aria-pressed=true>排队</button><button id=voiceSteer aria-pressed=false>插入</button></div>
 <div class=row><button id=voiceCancel>取消</button><button id=voiceRetry hidden>重试录音</button><button id=voiceText>转文字发送</button><button id=voiceSend hidden>发送原音</button></div>
 </dialog>
@@ -287,6 +294,8 @@ $('openSettings').onclick=()=>{
  $('defaultScope').textContent=providerNames[engine]+' · 仅影响新对话'
  $('defaultLabel').textContent='读取中'
  $('chatDefault').removeAttribute('aria-pressed')
+ $('voicePreference').hidden=$('voiceAutoHelp').hidden=!data?.voiceLimit
+ showVoicePreference()
  $('appSettings').showModal()
  loadDefault()
 }
@@ -419,16 +428,70 @@ const log=$('log'),msg=$('msg')
 let engine=['claude','antigravity'].includes(localStorage.chatEngine)?localStorage.chatEngine:'codex'
 async function api(op,body={},provider=engine){
  const request={id,op,...body}
+ if(op==='read')request.lazyMedia=true
  const nested=provider!=='codex'&&!['voiceText','folders','projectCreate','projectRename','projectRemove','pairCode'].includes(op)
  const r=await fetch('/',{signal:AbortSignal.timeout(op==='voiceText'?65000:op==='sidebar'?5500:op==='read'?10000:35000),method:'POST',headers:{'X-Mobile':'1',Authorization:localStorage.bridge||''},body:JSON.stringify(nested?{op:provider,[provider]:request}:request)})
  const v=await r.json();if(r.status===403&&nativeApp&&!$('pairDialog').open)$('pairDialog').showModal()
  if(!r.ok)throw Error(v.error);return v
 }
 function warn(e){$('toast').textContent=e.message||e}
+// Keep media requests authenticated and bounded. A missing observer leaves a manual button.
+const mediaQueue=[]
+let mediaActive=0
+function pumpMedia(){
+ while(mediaActive<3&&mediaQueue.length){
+  const next=mediaQueue.shift()
+  mediaActive++
+  next().finally(()=>{mediaActive--;pumpMedia()})
+ }
+}
+const nearImage=window.IntersectionObserver&&new IntersectionObserver(entries=>{
+ for(const {target,isIntersecting} of entries)if(isIntersecting&&target.isConnected)target.click()
+},{root:log,rootMargin:'240px 0px'})
+if(nearImage)new MutationObserver(changes=>{
+ for(const change of changes)for(const row of change.removedNodes){
+  for(const button of row.querySelectorAll?.('.loadImage')||[])nearImage.unobserve(button)
+ }
+}).observe(log,{childList:true})
 function attachment(x){
- if(!x.audio)return picture(x.src)
+ const audio=!!x.audio,src=x.audio||x.src
+ if(typeof src!=='string')return el('small','附件暂不可用')
+ if(!src.startsWith('media:'))return audio?audioPlayer(src):picture(src)
+ const owner=engine,thread=id,ref=src.slice(6)
+ const button=el('button',audio?'▶ 播放语音':'加载图片',audio?'loadAudio':'loadImage')
+ const current=()=>button.isConnected&&engine===owner&&id===thread
+ function retry(){
+  button.disabled=false
+  button.textContent=(audio?'语音':'图片')+'加载失败，点此重试'
+ }
+ async function load(){
+  if(!current())return
+  try{
+   const {url}=await api('media',{id:thread,ref},owner)
+   if(!current())return
+   if(!url?.startsWith(audio?'data:audio/':'data:image/'))return retry()
+   const node=audio?audioPlayer(url):picture(url)
+   node.onerror=()=>{retry();node.replaceWith(button)}
+   if(!audio)node.onload=()=>{if(node.isConnected&&$('down').hidden)log.scrollTop=log.scrollHeight}
+   button.replaceWith(node)
+   // Some WebViews require another gesture after an asynchronous request.
+   if(audio)node.play().catch(()=>{})
+  }catch{if(current())retry()}
+ }
+ button.onclick=()=>{
+  if(!current()||button.disabled)return
+  if(!audio)nearImage?.unobserve(button)
+  button.disabled=true;button.textContent='加载中…'
+  if(audio)mediaQueue.unshift(load)
+  else mediaQueue.push(load)
+  pumpMedia()
+ }
+ if(!audio)nearImage?.observe(button)
+ return button
+}
+function audioPlayer(src){
  const player=el('audio')
- player.controls=true;player.preload='metadata';player.src=x.audio
+ player.controls=true;player.preload='none';player.src=src
  return player
 }
 function picture(src){const i=el('img');i.src=src;return i}
@@ -763,11 +826,36 @@ function list(){
  }
  if(!$('threads').children.length)$('threads').append(el('small',$('search').value?'没有匹配的对话':archived?'暂无已归档对话':'暂无对话'))
 }
+// Old servers only validate audio when continuing a thread.
+function historyMediaBytes(v){
+ let bytes=0
+ const count=parts=>{
+  for(const part of parts){
+   const src=part?.audio||(v.mediaLimit&&part?.src)
+   if(src)bytes+=src.startsWith('media:')?part.bytes||0:src.length
+  }
+ }
+ for(const [type,parts] of v.items)if(type==='user')count(parts)
+ for(const [,parts] of v.queue||[])count(parts)
+ return bytes
+}
+// Keep matched rows connected: detaching an audio element stops native playback.
+const logRows=new WeakMap()
+function sameMessage(a,b){
+ if(a[0]!==b[0]||a.length!==b.length)return false
+ if(a[0]!=='user')return a.every((x,i)=>x===b[i]||Array.isArray(x)&&Array.isArray(b[i])&&x.length===b[i].length&&x.every((y,j)=>y===b[i][j]))
+ return a[1].length===b[1].length&&a[1].every((x,i)=>{
+  const y=b[1][i]
+  return x===y||typeof x==='object'&&typeof y==='object'&&x?.audio===y?.audio&&x?.src===y?.src
+ })
+}
 function render(v){
  snapshots[engine]=v.threads
+ v.voiceLimit=v.mediaLimit||v.voiceLimit
+ v.mediaBytes=v.voiceLimit?historyMediaBytes(v):0
+ const currentRow=v.threads.find(x=>x.id===id)
  renderRequests(v)
  window.renderAgents?.()
- const currentRow=v.threads.find(x=>x.id===id)
  const project=v.projects.find(p=>p.id===currentRow?.projectId)
  $('projectTag').textContent=currentRow?(project?.name||'普通对话')+' · '+shortPath(currentRow.cwd):''
  if(!id){
@@ -783,8 +871,26 @@ function render(v){
  $('info').textContent=busy?'正在处理':v.queue.length?'等待 CLI 取出消息，请保持该会话打开':'发送到已有会话 · '+t.cwd.split('/').pop()
  const follow=!log.children.length||$("down").hidden
  const opened=new Set([...log.querySelectorAll('details[open]')].map(e=>e.dataset.n))
+ const pos=log.scrollTop
+ let cursor=log.firstChild
  const frag=document.createDocumentFragment()
- v.items.forEach(([type,a,b,status,ms,files],n)=>{
+ v.items.forEach((item,n)=>{
+ let [type,a,b,status,ms,files]=item
+ const matches=node=>{
+  const old=logRows.get(node)
+  return old&&old.id===id&&old.engine===engine&&sameMessage(old.item,item)
+ }
+ let match=cursor
+ if(!matches(match)&&type==='user'&&a.some(x=>x.audio||x.src)){
+  while(match&&!matches(match))match=match.nextSibling
+ }
+ if(matches(match)){
+  while(cursor!==match){const drop=cursor;cursor=cursor.nextSibling;drop.remove()}
+  if(frag.firstChild)log.insertBefore(frag,match)
+  if(match.tagName==='DETAILS')match.dataset.n=n
+  cursor=(logRows.get(match).last).nextSibling
+  return
+ }
  let e=el('div',null,type)
  if(type==='user')a.forEach(x=>typeof x==='string'?appendUrls(e,x):e.append(attachment(x)))
  else if(type==='agent'){if(b==='commentary')e.className='note';rich(e,a)}
@@ -792,8 +898,11 @@ function render(v){
  if(files)for(const path of files)e.append(fileLink(path,path),el('br'))
  if(b)e.append(el('pre',b));else e=el('small',a+' ')}
  frag.append(e)
+ logRows.set(e,{id,engine,item,last:frag.lastChild})
  })
- const pos=log.scrollTop;log.replaceChildren(frag);log.scrollTop=follow?log.scrollHeight:pos
+ while(cursor){const drop=cursor;cursor=cursor.nextSibling;drop.remove()}
+ if(frag.firstChild)log.append(frag)
+ log.scrollTop=follow?log.scrollHeight:pos
  $('queue').replaceChildren()
  if(engine!=='codex'&&v.queuePaused){
  const controls=el('div',null,'row')
@@ -840,6 +949,38 @@ function render(v){
  }
  list()
 }
+let stayOnTurn=''
+function showVoicePreference(){
+ const on=localStorage.autoVoiceContinue!=='off'
+ $('voiceAuto').setAttribute('aria-pressed',String(on))
+ $('mediaKinds').textContent=data?.mediaLimit?'图片和语音':'语音'
+ $('voiceLimitLabel').textContent=data?.voiceLimit?data.voiceLimit/1e6+' MB':''
+ $('voiceAutoLabel').textContent=on?'已开启':'已关闭'
+}
+$('voiceAuto').onclick=()=>{
+ localStorage.autoVoiceContinue=localStorage.autoVoiceContinue==='off'?'on':'off'
+ stayOnTurn='';showVoicePreference();updateBar()
+}
+function voiceTarget(){
+ if(!data?.voiceLimit||id!==data.threadId||!data.turn?.turn_id||(data.mediaBytes||0)<data.voiceLimit||
+  data.queue.length||data.turn.status==='inProgress'||failed)return
+ const t=data.threads.find(t=>t.id===id)
+ if(t?.shared&&t.health?.type==='idle')return data.turn.turn_id
+}
+function continueFrom(){
+ const turn=voiceTarget()
+ return turn&&turn!==stayOnTurn&&localStorage.autoVoiceContinue!=='off'?turn:undefined
+}
+$('voiceStay').onclick=()=>{stayOnTurn=stayOnTurn===voiceTarget()?'':voiceTarget();updateBar()}
+async function followContinuation(result){
+ if(!result?.continuedThreadId)return
+ opening=true;epoch++
+ try{
+  await readChat(engine,result.continuedThreadId)
+  warn('已切到续聊，原记录保留在侧栏')
+ }catch{warn('消息已提交，请从侧栏打开「续聊」，勿重复发送')}
+ finally{opening=false}
+}
 let heartbeat=0,stopping='',stopDeadline=0,failed=false
 function elapsed(ms){
  const n=Math.max(0,Math.floor(ms/1000))
@@ -853,6 +994,14 @@ function updateBar(){
  const same=t&&id===data.threadId
  const lost=offline||(same&&t.online===false)
  const active=same&&!lost&&turn?.status==='inProgress'
+ $('voiceNext').hidden=!!lost||!voiceTarget()||localStorage.autoVoiceContinue==='off'
+ if(!$('voiceNext').hidden){
+  const next=continueFrom()
+  $('voiceNextHint').textContent=next?'下一条将自动续聊，仅带最近 8 轮文字摘录。旧附件和原记录保留。':'本次留在原对话，历史附件可能使回复变慢。'
+  $('voiceStay').textContent=next?'本次留在这里':'恢复自动续聊'
+  $('voiceStay').disabled=!!pending
+ }
+ updatePictureRisk()
  const waiting=t?.health?.activeFlags?.length
  const stoppingNow=active&&turn.turn_id===stopping&&Date.now()<stopDeadline
  const state=lost?'掉线':!same?'连接中':active?(stoppingNow?'正在打断':waiting?(t.health.activeFlags.includes('waitingOnApproval')?'等待确认':'等待输入'):'运行中'):({interrupted:'已打断',completed:'已完成',failed:'执行失败'}[turn?.status]||'空闲')
@@ -891,7 +1040,14 @@ function updateBar(){
  else if(!same)$('info').textContent=''
  else if(active&&turn.retrying&&!waiting&&!stoppingNow&&!requestArea.children.length){
  $('state').textContent='重试中'
- $('info').textContent='Codex 正在重试模型请求，请检查网络，勿重复发送'
+ const reason=turn.streamError?'模型响应流中断':'Codex 正在重试模型请求'
+ const count=turn.retryCount?'（已重试 '+turn.retryCount+' 次）':''
+ $('info').textContent=reason+count+(data.mediaBytes>=data.voiceLimit?'。附件较多，若持续无回复，建议新建对话并用文字续聊':'，勿重复发送')
+ }
+ else if(active&&turn.awaitingOutput&&ms>=30000&&!waiting&&!stoppingNow&&!requestArea.children.length){
+ $('state').textContent='等待模型回复'
+ $('info').textContent=data.mediaBytes>=data.voiceLimit?
+  '历史附件较多，重连可能较慢。若持续无回复，建议新建对话并用文字续聊':'消息已提交，尚未收到模型输出，无需重复发送'
  }
  else if(same)$('info').textContent=requestArea.children.length?'请在上方卡片中处理请求':waiting?'尚未收到请求详情，请检查原终端':active?(t.shared?'插入补充到当前任务，排队留到下一轮':'独立 CLI 仅支持排队'):data.queue.length?'等待 CLI 取出消息':''
 }
@@ -936,7 +1092,17 @@ for(const panelId of ['drawer','appSettings'])$(panelId).addEventListener('click
 log.onscroll=()=>{$('down').hidden=log.scrollHeight-log.scrollTop-log.clientHeight<90}
 $('down').onclick=()=>log.scrollTop=log.scrollHeight
 msg.oninput=()=>{window.updateSkills?.();if($('toast').textContent==='已插入当前任务'&&msg.value)warn('');updateBar();msg.style.height='auto';msg.style.height=msg.scrollHeight+'px'}
-function preview(){$('pics').replaceChildren();images.forEach((src,i)=>{let btn=el('button');btn.append(picture(src),'移除');btn.onclick=()=>{if(!pending){images.splice(i,1);preview()}};$('pics').append(btn)})}
+function updatePictureRisk(){
+ const draft=images.reduce((n,src)=>n+src.length,0)
+ const total=draft+(continueFrom()?0:data?.mediaBytes||0)
+ const risk=$('pictureRisk')
+ risk.hidden=!data?.mediaLimit||!draft||total<data.mediaLimit
+ if(!risk.hidden){
+  const text='加上待发送图片，附件约 '+(total/1e6).toFixed(1)+' MB，重连可能变慢。可减少图片或分开发送。'
+  if(risk.textContent!==text)risk.textContent=text
+ }
+}
+function preview(){updatePictureRisk();$('pics').replaceChildren();images.forEach((src,i)=>{let btn=el('button');btn.append(picture(src),'移除');btn.onclick=()=>{if(!pending){images.splice(i,1);preview()}};$('pics').append(btn)})}
 $('add').onclick=()=>$('file').click()
 $('file').onchange=async()=>{
  pending=true;$('send').disabled=$('add').disabled=true
@@ -953,7 +1119,12 @@ async function submitMessage(op){
  const turnId=op==='steer'?data?.turn?.turn_id:undefined
  if(op==='steer'&&(!turnId||$('steer').hidden||$('steer').disabled))return
  pending=true;msg.disabled=$('add').disabled=true;warn('');updateBar()
- try{await api(op,{text:msg.value,images,turnId});if(op==='steer')warn(engine==='claude'?'已提交补充消息':'已插入当前任务');images=[];preview();msg.value='';msg.oninput();$('down').hidden=true;poll()}
+ try{
+  const result=await api(op,{text:msg.value,images,turnId,continueFrom:op==='send'?continueFrom():undefined})
+  if(op==='steer')warn(engine==='claude'?'已提交补充消息':'已插入当前任务')
+  images=[];preview();msg.value='';msg.oninput();$('down').hidden=true
+  await followContinuation(result);poll()
+ }
  catch(e){warn(e)}finally{pending=false;msg.disabled=$('add').disabled=false;updateBar()}
 }
 $('send').onclick=$('enqueue').onclick=()=>submitMessage('send')

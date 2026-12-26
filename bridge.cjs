@@ -3,14 +3,13 @@ const fs=require('fs'),rpc=require('./rpc.cjs'),crypto=require('crypto'),{Databa
 const db=n=>new DatabaseSync(process.env.HOME+'/.codex/'+n+'.sqlite',{readOnly:true,timeout:1200})
 const state=db('state_5'),history=db('thread_history_1'),current=fs.readFileSync('current','utf8').trim()
 const host='127.0.0.1:8787',origin='http://'+host,key=(fs.existsSync('.url')&&fs.readFileSync('.url','utf8').trim().match(/#([a-f0-9]{64})$/)?.[1])||crypto.randomBytes(32).toString('hex')
-const image=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z0-9+/]+=*$/.test(s)
-const voice=require("./voice.cjs")
-function parts(items){return items.map(i=>i.type==='text'?i.text:i.type==='image'&&image(i.url)?{src:i.url}:i.type==='audio'&&i.url?.startsWith('data:audio/wav;base64,')?{audio:i.url}:'['+i.type+']')}
+const {image,parts,create}=require('./codex-media.cjs'),media=create(history)
+const voice=require("./voice.cjs"),continuation=require("./voice-continuation.cjs")
 const agents=require('./agents.cjs')
 function project(i){
  switch(i.type){
  case 'collabAgentToolCall':case 'subAgentActivity':return agents.codexStep(i)
- case 'userMessage':return ['user',parts(i.content)]
+ case 'userMessage':return ['user',i.values??parts(i.content)]
  case 'agentMessage':return ['agent',i.text,i.phase]
  case 'reasoning':return ['step','思考',i.summary?.join('\n')||'']
  case 'commandExecution':return ['step','运行命令',i.command+'\n\n'+(i.aggregatedOutput||''),i.status,i.durationMs]
@@ -37,7 +36,7 @@ const questions=require('./async-questions.cjs')(history,latest,rpc)
 const titles=require('./titles.cjs'),naming=titles.naming(state,rpc)
 const engines=require('./engine-client.cjs')()
 let pairing
-async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],audio,voiceInsert,qid,rev,confirmId,projectId,name,dir,subfolder,file,token,action,answers,profile}){
+async function api({id,op,lazyMedia,ref,claude,antigravity,turnId,model,effort,text,images=[],audio,voiceInsert,continueFrom,qid,rev,confirmId,projectId,name,dir,subfolder,file,token,action,answers,profile}){
  if(op==='voiceText')return voice.transcribe(audio)
  if(op==='antigravity')return engines(op,antigravity)
  if(op==='claude')return engines(op,claude)
@@ -56,7 +55,15 @@ async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],
  if(row?.archived)throw Error('请先恢复归档对话')
  return require('./permissions.cjs').manage(rpc,{id,op,profile,confirmId},!!row)
  }
- if(['archives','archive','unarchive','delete'].includes(op))return require('./lifecycle.cjs')(state,latest,{op,id,confirmId})
+ if(['archives','archive','unarchive','delete'].includes(op)){
+  const result=await require('./lifecycle.cjs')(state,latest,{op,id,confirmId})
+  if(op==='delete'||op==='archive')media.drop(id)
+  return result
+ }
+ if(op==='media'){
+  if(typeof id!=='string'||!state.prepare('select 1 from threads where id=? and archived=0').get(id))throw Error('会话不存在或已归档')
+  return media.read(id,ref,async()=>(await rpc('thread/queue/list',{threadId:id})).data)
+ }
  if(op==='pairCode'){
  pairing={code:String(crypto.randomInt(10000000,100000000)),expires:Date.now()+300000,tries:5}
  return {code:pairing.code}
@@ -113,15 +120,24 @@ async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],
  if(op==='voiceCheck'||audio!==undefined){
   if(!id||!live)throw Error('语音需要在线的共享 Codex 对话')
   await voice.check(rpc,live.model)
-  if(op==='voiceCheck')return {model:live.model}
+  if(op==='voiceCheck')return {model:live.model,codec:voice.codec}
   if(model!==live.model)throw Error('模型已变更，语音未发送')
-  if(text||!Array.isArray(images)||images.length||!voice.valid(audio))throw Error('语音格式或长度无效')
-  input.push({type:'audio',url:audio})
+  if(text||!Array.isArray(images)||images.length||!voice.validWav(audio))throw Error('语音格式或长度无效')
+  const url=await voice.compress(audio)
+  const check=await settings(threadId)
+  if(!check.live||check.next||check.live.model!==model||check.live.health?.type!==live.health?.type)
+   throw Error('压缩期间对话状态或模型已变化，语音未发送')
+  input.push({type:'audio',url})
  }else{
  if(typeof text!=='string'||text.length>100000||!Array.isArray(images)||images.length>5||!images.every(image)||(!images.length&&!text.trim()))throw Error('请检查文字或图片')
  input.push(...images.map(url=>({type:'image',url})))
  if(text.trim())input.push({type:'text',text,text_elements:[]})
  await require('./skills.cjs').attach(rpc,threads.find(t=>t.id===threadId).cwd,text,input)
+ }
+ if(continueFrom!==undefined){
+  if(op!=='send'||id!==threadId||live?.health?.type!=='idle'||!continueFrom||continueFrom!==latest.get(id)?.turn_id)
+   throw Error('对话状态已变化，未自动续聊，请刷新')
+  return continuation.continueChat(rpc,{threadId,turnId:continueFrom,input,latest,history,title:threads.find(t=>t.id===id).title,model:live.model})
  }
  if(op==='steer'){
  const turn=latest.get(threadId)
@@ -143,7 +159,11 @@ async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],
  return {ok:true}
  }
  if(op==='rename'&&typeof text==='string'&&text.trim()&&text.length<=100)return naming.rename(threadId,text.trim())
- if(op==='cancel'&&typeof qid==='string')return rpc('thread/queue/delete',{threadId,queuedSubmissionId:qid})
+ if(op==='cancel'&&typeof qid==='string'){
+  const result=await rpc('thread/queue/delete',{threadId,queuedSubmissionId:qid})
+  media.drop(threadId)
+  return result
+ }
  if(op!=='read')throw Error('无效操作')
  const t=threads.find(t=>t.id===threadId)
  const {live,next}=await settings(threadId)
@@ -155,11 +175,16 @@ async function api({id,op,claude,antigravity,turnId,model,effort,text,images=[],
  if(live&&turn?.status==='inProgress')turn.retrying=await rpc.retrying(threadId,turn.turn_id)
  const question=live&&questions.current(threadId,turn)
  if(question)prompts.push(question)
- const version=JSON.stringify([threadId,prompts.map(x=>x.token),history.prepare('pragma data_version').get(),turn,queued.map(q=>q.id),projects,threads])
+ const version=JSON.stringify([threadId,lazyMedia===true,prompts.map(x=>x.token),history.prepare('pragma data_version').get(),turn,queued.map(q=>q.id),projects,threads])
  if(rev===version)return {same:true}
- const records=history.prepare('select item_json from thread_items where thread_id=? order by rollout_ordinal').all(threadId).map(row=>JSON.parse(row.item_json))
+ const view=lazyMedia===true?media.list(threadId,queued):null
+ const records=view?.records??history.prepare('select item_json,started_at_ms,completed_at_ms from thread_items where thread_id=? order by rollout_ordinal').all(threadId).map(row=>{
+  const item=JSON.parse(row.item_json)
+  if(item.type==='contextCompaction')item.compactionMs=row.completed_at_ms!=null&&row.started_at_ms!=null?row.completed_at_ms-row.started_at_ms:null
+  return item
+ })
  const items=records.map(project)
- return {agents:agents.codexAgents(records,readChild),prompts,projects,threads,current,threadId,turn,items,rev:version,queue:queued.map(q=>[q.id,parts(q.input)])}
+ return {mediaLimit:continuation.threshold,voiceLimit:continuation.threshold,agents:agents.codexAgents(records,readChild),prompts,projects,threads,current,threadId,turn,items,rev:version,queue:view?.queue??queued.map(q=>[q.id,parts(q.input)])}
 }
 const server=require('http').createServer(async(req,res)=>{
  const send=(code,body,type='application/json')=>{res.writeHead(code,{'Content-Type':type+'; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self'; worker-src 'self'; frame-src 'self'; manifest-src 'self'; img-src data:; media-src data:; frame-ancestors 'none'; base-uri 'none'"});res.end(body)}

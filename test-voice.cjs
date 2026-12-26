@@ -45,8 +45,9 @@ async function ui(apk=false){
     if(defer)await defer
     return {ok:true,json:async()=>({text:recognized})}
    }
-   const row={id:'demo',title:'test',model:'mock',cwd:'/work',shared:true,online:true}
-   return {ok:true,json:async()=>({configured:true,model:'mock',threadId:'demo',threads:[row],rev:'demo',projects:[],items:[],queue:[]})}
+   if(req.op==='send'&&req.continueFrom)return {ok:true,json:async()=>({ok:true,continuedThreadId:'continued'})}
+   const row={id:req.op==='read'&&req.id==='continued'?'continued':'demo',title:'test',model:'mock',cwd:'/work',shared:true,online:true}
+   return {ok:true,json:async()=>({configured:true,model:'mock',threadId:row.id,threads:[row],rev:row.id,projects:[],items:[],queue:[]})}
   }
  }})
  try{
@@ -164,10 +165,18 @@ async function ui(apk=false){
    if(button==='voiceSend')assert(voice.valid(sent.audio))
    else assert.equal(sent.text,recognized)
   }
-  w.eval("engine='codex';data.turn.retrying=true;updateBar()")
+  w.eval("engine='codex';data.voiceLimit=6000000;data.mediaBytes=data.voiceLimit-1000")
+  $('voice').click();await wait()
+  assert($('voiceRisk').hidden)
+  processor.process([[samples]]);await wait()
+  assert(!$('voiceRisk').hidden&&!$('voiceSend').disabled&&!$('voiceText').disabled)
+  assert.match($('voiceRisk').textContent,/建议转文字/)
+  $('voiceCancel').click();await wait()
+  w.eval("data.mediaBytes=0;data.turn.retrying=true;updateBar()")
   assert.equal($('state').textContent,'重试中')
   const first=calls.length
   $('voice').click();await wait()
+  assert($('voiceRisk').hidden)
   $('voiceSteer').click();processor.process([[samples]]);$('voiceSend').click();await wait()
   assert($('voiceDialog').open&&!$('voiceSteer').disabled&&!$('voiceSend').disabled)
   assert.match($('voiceStatus').textContent,/重试/)
@@ -225,6 +234,27 @@ async function ui(apk=false){
   await assert.rejects(voice.transcribe('invalid'))
   await assert.rejects(voice.check(async()=>({data:[{model:'x',inputModalities:['text']}]}),'x'))
   console.log('双引擎转文字、空结果、取消、静音、WAV 格式、直接发送、草稿隔离和不支持的模型检查通过')
+  w.eval("engine='codex';data.voiceLimit=6000000;data.mediaBytes=6100000;data.turn={turn_id:'last',status:'completed'};data.threads[0].health={type:'idle'};updateBar()")
+  assert(!$('voiceNext').hidden)
+  $('voiceStay').click();assert.equal(w.eval('continueFrom()'),undefined)
+  $('voiceStay').click();assert.equal(w.eval('continueFrom()'),'last')
+  $('voiceAuto').click();assert($('voiceNext').hidden)
+  $('voiceAuto').click();assert(!$('voiceNext').hidden)
+  w.eval("data.queue=[['q',['sample']]];updateBar()")
+  assert($('voiceNext').hidden)
+  w.eval("data.queue=[];updateBar()")
+  $('msg').value='keep draft'
+  $('voice').click();await wait()
+  processor.process([[samples]]);$('voiceSend').click();await wait()
+  const auto=calls.filter(r=>r.continueFrom)
+  assert.equal(auto.length,1)
+  assert.equal(auto[0].continueFrom,'last')
+  assert.equal(auto[0].id,'demo')
+  assert(voice.validWav(auto[0].audio))
+  assert.equal(w.eval('id'),'continued')
+  assert.equal(w.eval("drafts.get('codex:demo').text"),'keep draft')
+  assert.equal($('msg').value,'')
+  console.log('自动续聊目标、保留草稿、单次跳过、偏好及队列保护通过')
   return req.audio
  }finally{dom.window.close()}
 }
