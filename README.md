@@ -2,7 +2,11 @@
 
 在手机上管理项目、查看代码改动，随时接手正在运行的编程任务。
 
-[English](README.en.md) · **Android · Termux**　[首次安装](#首次安装) · [离线演示](docs/demo/index.html) · [更新日志](CHANGELOG.md) · [参与开发](docs/CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
+**[English guide](README.en.md)** · [Installation](README.en.md#quick-start) · [Downloads](https://github.com/JiangMulong/Phone-agent/releases/latest)
+
+Run Codex, Claude Code and Antigravity on Android with Termux. Follow a task, review files and queue the next instruction from your phone. The interface is in Chinese. The English guide explains the controls and how to pair the optional Android app.
+
+**Android · Termux**　[首次安装](#首次安装) · [离线演示](docs/demo/index.html) · [更新日志](CHANGELOG.md) · [参与开发](docs/CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
 
 <p align="center">
   <img width="24%" alt="三引擎项目侧栏" src="docs/screenshots/sidebar.png">
