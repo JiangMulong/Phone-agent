@@ -20,6 +20,27 @@ async function list(){
  }while(cursor)
  return out
 }
+// A slow project/list must not hold up local conversations. Only reads
+// may use this snapshot. Project mutations and directory lookup call list().
+function projectDisplay(load,wait=200){
+ let projects=[],projectsStale=true,expires=0,pending
+ return async function display(force=false){
+  if(!pending&&(force||Date.now()>=expires)){
+   pending=Promise.resolve().then(load).then(rows=>{
+    projects=rows
+    projectsStale=false
+   },()=>{projectsStale=true}).finally(()=>{
+    expires=Date.now()+5000
+    pending=null
+   })
+   let timeout
+   await Promise.race([pending,new Promise(resolve=>{timeout=setTimeout(resolve,wait)})])
+   clearTimeout(timeout)
+  }
+  return {projects,projectsStale:projectsStale||!!pending}
+ }
+}
+let display=projectDisplay(list)
 const locks=new Set()
 async function manage({op,id,projectId,name,dir,subfolder,confirmId},db,latest){
  if(op==='folders'){
@@ -40,17 +61,20 @@ async function manage({op,id,projectId,name,dir,subfolder,confirmId},db,latest){
  }
  if(projects.some(x=>x.path===root))throw Error('该目录已添加到项目列表')
  const {project}=await rpc('project/create',{name:title,roots:[{path:root}],idempotencyKey:crypto.randomUUID()})
+ display=projectDisplay(list)
  return {projectId:project.id}
  }
  const p=projects.find(x=>x.id===projectId)
  if(!p&&!(op==='projectMove'&&projectId===''))throw Error('项目不存在')
  if(op==='projectRename'){
  await rpc('project/update',{projectId,name:label(name)})
+ display=projectDisplay(list)
  return {ok:true}
  }
  if(op==='projectRemove'){
  if(confirmId!==projectId||db.prepare('select 1 from threads where project_id=? limit 1').get(projectId))throw Error('请先移出该项目的所有对话，包括已归档对话')
  await rpc('project/delete',{projectId})
+ display=projectDisplay(list)
  return {ok:true}
  }
  if(p&&p.roots!==1)throw Error('当前仅支持单目录项目')
@@ -80,4 +104,4 @@ async function manage({op,id,projectId,name,dir,subfolder,confirmId},db,latest){
  return {ok:true}
  }finally{locks.delete(id)}
 }
-module.exports={manage,list,locks}
+module.exports={manage,list,locks,display:force=>display(force),projectDisplay}

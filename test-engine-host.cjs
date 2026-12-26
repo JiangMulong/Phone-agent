@@ -28,6 +28,7 @@ if(mode?.endsWith('/engine.sock')){
    for await(const chunk of req)body+=chunk
    const {op,data}=JSON.parse(body)
    if(op==='stop'){server.close();return res.end('{}')}
+   if(op==='engineRestart')return res.end(JSON.stringify(await call('restart',data)))
    if(op==='restart')return res.end(JSON.stringify(await restart.replace(data,res)))
    if(op==='instance')return res.end(JSON.stringify(restart.status()))
    res.end(JSON.stringify(await call(op,data)))
@@ -70,6 +71,10 @@ const t=setInterval(()=>{
   await waitFor(()=>fs.existsSync(root+'/started'))
   const before=await run(cc,'read'),turn=(await run(ag,'read')).turn
   assert.equal((await call('status')).active,2)
+  const busy=await call('status')
+  assert.equal(busy.engineAttachments,require('./attachment-policy.js').revision)
+  assert.equal(busy.claudeActive,1);assert.equal(busy.agyActive,1)
+  await assert.rejects(call('engineRestart',{confirmId:busy.engineInstance}),/任务/)
   const {instance}=await call('instance')
   assert((await call('restart',{confirmId:instance})).restarting)
   assert.notEqual((await call('instance')).instance,instance)
@@ -85,6 +90,17 @@ const t=setInterval(()=>{
   for(const id of [cc,ag])assert.equal((await run(id,'read')).turn.status,'completed')
   assert.equal((await run(cc,'read')).items.at(-1)[1],'ok two')
   assert.equal(fs.readFileSync(root+'/pid','utf8').trim().split('\n').length,1)
+  const liveBridge=await call('instance')
+  const confirmId=busy.engineInstance
+  await assert.rejects(call('engineRestart',{confirmId:'stale'}),/变化/)
+  const updated=await call('engineRestart',{confirmId})
+  assert(updated.engineInstance&&updated.engineInstance!==confirmId)
+  await assert.rejects(call('engineRestart',{confirmId}),/变化/)
+  assert.equal((await call('instance')).instance,liveBridge.instance)
+  assert.equal((await run(cc,'read')).items.at(-1)[1],'ok two')
+  assert.equal((await run(ag,'read')).turn.status,'completed')
+  assert.equal(fs.readFileSync(root+'/pid','utf8').trim().split('\n').length,2)
+  console.log('引擎后台忙碌保护、独立重启、过期确认拒绝和历史恢复通过')
   console.log('双引擎并发启动、桥接进程交接、审批、排队及 supervisor 任务完成通过')
  }finally{
   await call('stop').catch(()=>{})

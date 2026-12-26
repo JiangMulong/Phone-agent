@@ -16,7 +16,7 @@
  const mode=$('voiceMode'),queue=$('voiceQueue'),steer=$('voiceSteer')
  function canInsert(s){
   const thread=data?.threads.find(t=>t.id===s.id)
-  return s.provider!=='antigravity'&&thread?.shared&&thread.health?.type==='active'&&
+  return engineOptions[s.provider].steer&&thread?.shared&&thread.health?.type==='active'&&
    s.turnId&&data.turn?.turn_id===s.turnId&&data.turn.status==='inProgress'&&!$('steer').disabled
  }
  function selectMode(insert){
@@ -138,12 +138,13 @@
     body.continueFrom=s.continueFrom
    }
    s.sending=pending=true
-   cancel.disabled=true;status.textContent='正在发送…';updateBar()
-   const result=await api(s.insert?'steer':'send',body,s.provider)
-   finish(s,s.insert?(s.provider==='claude'?'已提交补充消息':'Codex 已接收补充消息，等待模型处理'):'语音已提交')
-   await followContinuation(result);poll()
+   cancel.disabled=true;status.textContent=body.audio?'正在发送语音，等待确认…':'正在发送…';updateBar()
+   const current=await messageManager.send(s.insert?'steer':'send',body,()=>{
+    finish(s,s.insert?(s.provider==='claude'?'已提交补充消息':'Codex 已接收补充消息，等待模型处理'):'语音已提交')
+   })
+   if(!current)finish(s)
   }catch(e){
-   if(valid(s)&&['TypeError','TimeoutError','AbortError','SyntaxError','NetworkError'].includes(e.name))return disconnected(s)
+   if((e.unconfirmed&&s===session)||(valid(s)&&messageManager.uncertain(e)))return disconnected(s)
    if(valid(s)&&s.insert&&e.message==='Codex 正在重试模型请求，未插入')return keepRecording(s,true)
    if(valid(s)&&s.insert&&/正在压缩上下文|当前任务已结束或已切换，未插入|该轮尚未启动或已结束/.test(e.message))return keepRecording(s)
    if(valid(s)&&/附件|ChatGPT 登录账号/.test(e.message)){
@@ -155,7 +156,6 @@
     return
    }
    if(valid(s)&&(s.continueFrom||/压缩.*未发送|原音压缩失败|原音编码不完整/.test(e.message))){
-    if(e.message.includes('未确认续聊'))return disconnected(s)
     keepRecording(s);status.textContent=e.message;return
    }
    finish(s,e.message)
@@ -231,10 +231,11 @@
   return node
  }
  $('voice').onclick=retry.onclick=async()=>{
+  if(!messageManager)return warn($('messageNotice').textContent)
   if(pending||session)return
   if(!id||!rev||data?.threadId!==id||failed)return warn('请先连接对话')
-  if(engine==='claude'&&!data.configured)return configureClaude()
-  if(engine==='claude'&&data.endpointChanged)return warn('API 地址已更换，请新建对话')
+  if(engineOptions[engine].apiSettings&&!data.configured)return configureClaude()
+  if(engineOptions[engine].apiSettings&&data.endpointChanged)return warn('API 地址已更换，请新建对话')
   if(nativeApp&&!navigator.userAgent.includes('Voice/1'))return warn('请覆盖安装 Codex 1.4 或更新版以启用麦克风')
   const s=session={id,provider:engine,epoch,chunks:[],length:0,phase:0,sum:0,requesting:true}
   if(risk){risk.hidden=true;risk.textContent=''}
@@ -271,7 +272,7 @@
     status.textContent='录音中 · 0 秒';asText.disabled=false
     s.timer=setTimeout(()=>{if(!s.ready)ready(s)},61000)
    }
-   if(s.provider==='codex'||s.provider==='antigravity'){
+   if(engineOptions[s.provider].voiceCheck){
     const cfg=await api('voiceCheck',{id},s.provider).catch(e=>{
      if(valid(s)&&!s.submit&&s.provider==='antigravity')hint.textContent=(e.message||'无法检查原音能力')+'。可在本机转文字发送。'
      return null

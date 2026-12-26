@@ -43,9 +43,9 @@ function configureClaude(settings,choice=null){
  if(configDialog.open)return
  configuringModel=choice
  $('ccSave').textContent=newDialog.open?'保存并新建':choice?'保存并应用':'保存设置'
- const backend=newDialog.open?'anthropic':choice?.backend||(engine==='claude'&&data?.backend)||'anthropic'
+ const backend=newDialog.open?(settings?.backend||'anthropic'):choice?.backend||(engine==='claude'&&data?.backend)||'anthropic'
  $('ccBackendLabel').hidden=newDialog.open||!!choice
- $('ccConfigTitle').textContent=newDialog.open?'Claude Code · DeepSeek 设置':choice?choice.group+' · API 设置':'Claude Code · API 设置'
+ $('ccConfigTitle').textContent=newDialog.open?(backend==='openai'?'Claude Code · 全 OpenAI 分级设置':'Claude Code · DeepSeek 设置'):choice?choice.group+' · API 设置':'Claude Code · API 设置'
  $('ccBackend').value=backend
  configDialog.showModal()
  return loadConfig(backend,settings)
@@ -77,7 +77,7 @@ $('ccSave').onclick=async()=>{
  finally{$('ccSave').disabled=$('ccCancel').disabled=$('ccBackend').disabled=false}
 }
 function activateChat(target,result){
- if(id&&(msg.value||images.length))drafts.set(engine+':'+id,{text:msg.value,images})
+ if(id&&(msg.value||images.length||docs.length))drafts.set(engine+':'+id,{text:msg.value,images,docs})
  engine=target;localStorage.chatEngine=engine
  id=result.threadId;data=result;rev=result.rev;follow=false;heartbeat=Date.now();failed=false
  archived=false;archiveRows=[];stopping='';listGeneration++
@@ -86,7 +86,7 @@ function activateChat(target,result){
  $('drawer').close();picker.close()
  const draft=drafts.get(engine+':'+id)
  drafts.delete(engine+':'+id)
- msg.value=draft?.text||'';images=draft?.images||[];preview();msg.oninput()
+ msg.value=draft?.text||'';images=draft?.images||[];docs=draft?.docs||[];preview();msg.oninput()
  engineUI();render(result)
 }
 async function readChat(provider,threadId){
@@ -102,7 +102,7 @@ function lockChat(busy){
 async function enterChat(t){
  if(pending)return
  if(isCurrent(t)&&rev&&!failed){$('drawer').close();return}
- if(!id&&(msg.value||images.length)&&!confirm('当前草稿没有所属对话，丢弃并切换？'))return
+ if(!id&&(msg.value||images.length||docs.length)&&!confirm('当前草稿没有所属对话，丢弃并切换？'))return
  lockChat(true)
  $('feedback').textContent='正在打开 '+providerNames[t.provider]+'…'
  try{await readChat(t.provider,t.id)}
@@ -112,8 +112,16 @@ async function enterChat(t){
   refreshStatuses()
  }finally{lockChat(false)}
 }
-function chooseEngine(projectId){
+let branchDraft=null
+function chooseEngine(projectId,snapshot=null){
  if(pending||newDialog.open)return
+ branchDraft=snapshot
+ $('newTitle').textContent=branchDraft?'在新聊天中创建分支':'新建对话'
+ $('branchNote').hidden=!branchDraft
+ $('branchNote').textContent=!snapshot?'':(snapshot.truncated?'历史较长，部分文字已截短。':'')+
+  '保留到这条消息为止，共 '+snapshot.branch.items.length+' 条。'+
+  (snapshot.pictures+snapshot.recordings?'含 '+snapshot.pictures+' 张图片、'+snapshot.recordings+' 段语音，均可回看。新引擎首次发送时优先本轮附件，再带最近的兼容附件，合计最多 5 个、约 6 MB。Claude Code 的原音仅供回放。':'')+
+  '创建时不会自动发送。首次发送时，所选引擎会收到历史背景。'
  newDialog.dataset.project=projectId
  $('newProject').textContent=projectId?data?.projects.find(p=>p.id===projectId)?.name||'当前项目':'普通对话'
  $('newNotice').textContent=''
@@ -131,21 +139,23 @@ async function createChat(provider,configured=false){
  const projectId=newDialog.dataset.project
  lockChat(true)
  $('cancelNew').disabled=$('newCodex').disabled=$('newAntigravity').disabled=$('newClaude').disabled=true
- $('newNotice').textContent='正在新建…'
+ $('newNotice').textContent=branchDraft?'正在创建分支并核对附件…':'正在新建…'
  let created=false
  try{
   if(provider==='claude'&&!configured){
-   const cfg=await api('ccConfig',{id:''},provider)
+   const oa=await api('ccConfig',{id:'',backend:'openai'},provider)
+   const official=oa.url==='https://api.openai.com/v1'
+   const cfg=official&&oa.configured?oa:await api('ccConfig',{id:''},provider)
    if(!cfg.configured){
     $('newNotice').textContent=''
-    return configureClaude(cfg)
+    return configureClaude(official?{...oa,model:'gpt-6.3-astra'}:cfg)
    }
   }
-  if(!id&&(msg.value||images.length)&&!confirm('当前草稿没有所属对话，丢弃并新建？')){
+  if(!id&&(msg.value||images.length||docs.length)&&!confirm('当前草稿没有所属对话，丢弃并新建？')){
    $('newNotice').textContent=''
    return
   }
-  const {threadId}=await api('new',{id:'',projectId},provider)
+  const {threadId}=branchDraft?await api('branch',{id:'',projectId,branch:branchDraft.branch,source:branchDraft.source},provider):await api('new',{id:'',projectId},provider)
   if(!threadId)throw Error('未收到新对话编号')
   created=true
   await readChat(provider,threadId)
@@ -156,12 +166,13 @@ async function createChat(provider,configured=false){
    const error='对话已创建，请从侧边栏打开。'+e.message
    if($('drawer').open){$('feedback').textContent=error;refreshStatuses()}
    else warn(error)
-  }else $('newNotice').textContent=e.message
+  }else $('newNotice').textContent=branchDraft&&/无效操作|未知操作|不支持的操作|会话不存在/.test(e.message)?'请先在服务管理中重启桥接和引擎后台，再创建分支':e.message
  }finally{
   $('cancelNew').disabled=$('newCodex').disabled=$('newAntigravity').disabled=$('newClaude').disabled=false
   lockChat(false)
  }
 }
+newDialog.onclose=()=>{if(!newDialog.open)branchDraft=null}
 newDialog.oncancel=e=>{if(pending)e.preventDefault()}
 $('cancelNew').onclick=()=>newDialog.close()
 for(const provider of providers){

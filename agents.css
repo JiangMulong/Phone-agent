@@ -1,4 +1,5 @@
-#agentOpen{font-size:14px;color:var(--accent);background:var(--soft);white-space:nowrap}
+#chatMore{position:relative}
+#chatMore[data-active=true]::after{content:"";position:absolute;right:5px;top:5px;width:7px;height:7px;border-radius:50%;background:var(--good);border:2px solid var(--surface)}
 #agentPanel{width:min(94vw,520px);max-height:92dvh;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:20px;padding:16px}
 #agentPanel .row{justify-content:space-between;flex-wrap:wrap}
 #agentPanel label,#agentPanel small{font-size:13px;color:var(--muted)}
@@ -11,4 +12,3 @@
 #agentTask{resize:vertical;display:block;width:100%;background:var(--soft);border-radius:12px;padding:10px;margin:8px 0}
 #agentSubmit{background:var(--accent);color:var(--surface);width:100%;font-weight:600}
 #agentTarget{overflow-wrap:anywhere}
-@media(max-width:360px){#agentOpen,#create{padding-inline:5px;font-size:13px}}

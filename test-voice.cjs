@@ -38,6 +38,7 @@ async function ui(apk=false){
   w.fetch=async(_,opts)=>{
    const req=JSON.parse(opts.body);calls.push(req)
    if(rejectUpload&&req.op==='steer')return {ok:false,json:async()=>({error:'ChatGPT 附件上传未完成'})}
+   if(defer&&req.op==='steer')await defer
    if(offline&&req.op==='steer')throw new w.TypeError('Failed to fetch')
    if(rejectInsert&&req.claude?.op==='steer')return {ok:false,json:async()=>({error:'该轮尚未启动或已结束'})}
    if(req.op==='voiceCheck'&&!native)return {ok:false,json:async()=>({error:'不支持'})}
@@ -147,7 +148,8 @@ async function ui(apk=false){
   }
   assert.equal(calls.filter(r=>r.antigravity?.op==='voiceCheck').length,2)
   native=true
-  w.eval("poll=async()=>{};data.turn={status:'inProgress',turn_id:'sample',started_at:Date.now()/1000};data.threads[0].health={type:'active'};updateBar()")
+  // Freeze the scheduled read as well as explicit refreshes during this simulated turn.
+  w.eval("clearTimeout(pollTimer);poll=async()=>{};data.turn={status:'inProgress',turn_id:'sample',started_at:Date.now()/1000};data.threads[0].health={type:'active'};updateBar()")
   $('msg').value='';w.eval('images=[];updateBar()')
   for(const [provider,button,op] of [['antigravity','voiceText','send'],['codex','voiceSend','send'],['codex','voiceSend','steer'],['codex','voiceText','steer'],['claude','voiceText','steer']]){
    const first=calls.length
@@ -213,9 +215,16 @@ async function ui(apk=false){
   $('voiceSend').click();await wait()
   assert.equal(calls.length,countBeforeRetry+1)
   assert(!$('voiceDialog').open)
+  let unblock
+  defer=new Promise(r=>unblock=r)
+  $('voice').click();await wait()
+  $('voiceSteer').click();processor.process([[samples]]);$('voiceSend').click();await wait()
+  assert(w.eval('pending'))
+  w.eval('epoch++')
+  unblock();await wait()
+  assert(!$('voiceDialog').open&&!w.eval('pending'),'旧发送回执应释放录音窗')
   w.eval("engine='claude';updateBar()")
   const before=calls.length
-  let unblock
   defer=new Promise(r=>unblock=r)
   $('voice').click();await wait()
   $('voiceSteer').click();processor.process([[samples]]);$('voiceText').click();await wait()

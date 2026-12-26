@@ -8,6 +8,31 @@ assert.deepEqual(codexAgents([spawn,begin,end]),[{name:'/root/docs',id:'one',tas
 assert.equal(codexAgents([{type:'userMessage',text:'Agent'}]).length,0)
 assert.equal(codexAgents([begin],()=>({status:'completed',text:'child answer',phase:'final_answer'}))[0].result,'child answer')
 assert.equal(codexAgents([spawn],()=>{throw Error('not a child')})[0].status,'running')
+function counts(){
+ const nodes=new Map()
+ function $(id){
+  if(!nodes.has(id))nodes.set(id,{setAttribute(k,v){this[k]=v}})
+  return nodes.get(id)
+ }
+ const env={window:{},$,id:'sample',data:{threadId:'sample',agents:[]}}
+ require('node:vm').runInNewContext(fs.readFileSync('agents.js','utf8'),env)
+ const button=$('agentOpen')
+ for(const [active,statuses] of [[0,[]],[2,['pendingInit','running','completed']],[0,['failed','interrupted','unknown','shutdown']]]){
+  env.data.agents=statuses.map(status=>({status}))
+  env.window.renderAgents()
+  assert.equal(button['data-active'],String(active>0))
+  assert.equal($('chatMore')['data-active'],String(active>0))
+  assert.equal($('agentTally').textContent,statuses.length?active+'/'+statuses.length:'')
+  assert.equal(button.textContent,undefined)
+  assert.equal(button['aria-label'],'子 Agent，活跃 '+active+' 个，共 '+statuses.length+' 个')
+  assert.equal(button.title,button['aria-label'])
+ }
+ env.id='other'
+ env.window.renderAgents()
+ assert.equal(button['data-active'],'false')
+ console.log('子任务计数通过')
+}
+counts()
 async function backend(){
  const root=fs.mkdtempSync(process.env.HOME+'/agent-test-')
  try{
@@ -59,9 +84,16 @@ async function ui(provider){
   const w=dom.window,$=id=>w.document.getElementById(id),settle=()=>new Promise(r=>setTimeout(r,30))
   await settle()
   $('msg').value='draft'
-  assert.equal(w.document.querySelector('header').lastElementChild,$('agentOpen'))
+  assert.equal(w.document.querySelector('header').lastElementChild,$('chatMore'))
+  $('chatMore').click()
+  assert($('chatMenu').open&&$('chatMenu').contains($('agentOpen')))
+  assert.equal($('agentTally').textContent,'1/1')
   assert(!$('rename')&&!$('agentShortcut')&&!$('drawer').contains($('agentOpen')))
+  assert($('agentOpen').querySelector('svg'))
+  assert.equal($('agentOpen').dataset.active,'true')
   $('agentOpen').click()
+  assert(!$('chatMenu').open)
+  assert.match($('agentCount').textContent,/活跃 1 个，共 1 个/)
   assert($('agentList').textContent.includes('check docs'))
   $('agentTask').value='subtask'
   $('agentSubmit').click();await settle()
@@ -79,7 +111,10 @@ async function ui(provider){
   v.agents=codexAgents([spawn,end]);w.renderAgents()
   assert($('agentList').textContent.includes('done'))
   $('agentClose').click()
-  assert.equal($('agentOpen').textContent,'子 Agent · 1')
+  $('chatMore').click()
+  assert.equal($('agentTally').textContent,'0/1')
+  assert.equal($('agentOpen').dataset.active,'false')
+  assert($('agentOpen').querySelector('svg'))
   $('agentOpen').click()
   assert($('agentPanel').open)
   assert($('agentList').textContent.includes('done'))
@@ -136,4 +171,4 @@ async function cli(){
   throw Error('CLI timeout')
  }finally{if(proc){proc.stop();await proc.done}mock.close();fs.rmSync(root,{recursive:true,force:true})}
 }
-backend().then(()=>process.argv.includes('--cli')&&cli()).then(()=>ui('codex')).then(()=>ui('claude')).catch(e=>{console.error(e);process.exitCode=1})
+if(!process.argv.includes('--counts-only'))backend().then(()=>process.argv.includes('--cli')&&cli()).then(()=>ui('codex')).then(()=>ui('claude')).catch(e=>{console.error(e);process.exitCode=1})

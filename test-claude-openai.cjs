@@ -75,6 +75,12 @@ async function run(){
   assert.equal(body.model,cfg.model)
   if(!body.stream){
    if(body.messages[0].content==='error')return res.writeHead(401).end('untrusted diagnostics')
+   if(body.messages[0].content==='limit')return res.writeHead(429,{'content-type':'application/json; charset=utf-8'}).end(JSON.stringify({error:{type:'rate_limit_error',message:'untrusted diagnostics'}}))
+   if(body.messages[0].content==='slow'){
+    res.writeHead(503,{'content-type':'application/json'})
+    res.write('{"error":')
+    return
+   }
    return res.end(JSON.stringify({choices:[{message:{content:'ok'},finish_reason:'stop'}]}))
   }
   requestCount++
@@ -96,7 +102,8 @@ async function run(){
  })
  await new Promise(r=>mock.listen(0,'127.0.0.1',r))
  function send(opts,cb){return http.request({...opts,hostname:'127.0.0.1',port:mock.address().port},cb)}
- const server=gateway(cfg,'private',send,()=>{})
+ const events=[]
+ const server=gateway(cfg,'private',send,e=>events.push(e))
  await new Promise(r=>server.listen(0,'127.0.0.1',r))
  try{
   await settings(root)
@@ -107,7 +114,16 @@ async function run(){
   const error=await post('error')
   assert.equal(error.status,401)
   assert(!(await error.text()).includes('untrusted diagnostics'))
-  console.log('鉴权、图片转换、非流式回复和错误脱敏通过')
+  assert.deepEqual(events.pop(),{type:'diagnostic',detail:'401',diagnostic:'http:401',upstreamStatus:401})
+  const limit=await post('limit')
+  assert.equal(limit.status,429)
+  assert(!(await limit.text()).includes('untrusted diagnostics'))
+  assert.deepEqual(events.pop(),{type:'diagnostic',detail:'429',diagnostic:'http:429',upstreamStatus:429,code:'rate_limit_error'})
+  const slow=await post('slow')
+  assert.equal(slow.status,503)
+  await slow.text()
+  assert.deepEqual(events.pop(),{type:'diagnostic',detail:'503',diagnostic:'http:503',upstreamStatus:503})
+  console.log('鉴权、图片转换、非流式回复、HTTP 返回码、错误读取超时和脱敏通过')
   if(!process.argv.includes('--cli'))return
   const session=crypto.randomUUID(),cwd=root+'/work',stateDir=root+'/cli'
   fs.mkdirSync(stateDir)
@@ -126,7 +142,7 @@ async function run(){
   assert(usedTool&&history&&returned)
   console.log('真实 Claude CLI 在两个模拟接口间往返，工具调用、文件读取、流式回复与跨模型续聊通过')
  }finally{
-  server.close();mock.close()
+  server.close();mock.close();mock.closeAllConnections()
   fs.rmSync(root,{recursive:true,force:true})
  }
 }

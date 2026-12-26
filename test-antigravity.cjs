@@ -5,7 +5,11 @@ async function test(){
  try{
   fs.writeFileSync(command,`#!${process.execPath}
 const args=process.argv.slice(2)
-if(args[0]==='models'){console.log('gemini-test-model');process.exit(0)}
+if(args[0]==='models'){
+ const fs=require('node:fs'),root=require('node:path').dirname(__filename)
+ fs.appendFileSync(root+'/discovery','x')
+ if(fs.existsSync(root+'/offline'))process.exit(1)
+ console.log('gemini-test-model');process.exit(0)}
 if(args[0]==='acp'){
  const emit=m=>console.log(JSON.stringify({jsonrpc:'2.0',...m}))
  const sessionId='mock-conversation'
@@ -59,6 +63,15 @@ process.stdin.on('data',c=>data+=c).on('end',()=>{
   await assert.rejects(call('permissionSet',{confirmId:id,profile:':read-only'}))
   await assert.rejects(call('ccSave'))
   assert((await call('models')).models.some(m=>m.model==='gemini-test-model'))
+  const reads=()=>fs.readFileSync(root+'/discovery','utf8')
+  await call('models')
+  assert.equal(reads(),'x')
+  await Promise.all([call('models',{refresh:true}),call('models',{refresh:true})])
+  assert.equal(reads(),'xx')
+  fs.writeFileSync(root+'/offline','')
+  const fallback=await call('models',{refresh:true})
+  assert(fallback.warning&&fallback.models.some(m=>m.model==='gemini-test-model'))
+  fs.unlinkSync(root+'/offline')
   const send=text=>call('send',{text})
   async function wait(status){
    for(let n=0;n<200;n++){

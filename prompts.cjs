@@ -74,18 +74,112 @@ function result(entry,action,answers){
  }
  return v.type==='question'?{answers:values}:{action,content:values,_meta:null}
 }
+// Only fixed v2/CodexErrorInfo variants can leave the bridge. Never forward
+// arbitrary keys, error messages or additionalDetails from the provider.
+const httpCodes=new Set(['httpConnectionFailed','responseStreamConnectionFailed','responseStreamDisconnected','responseTooManyFailedAttempts'])
+const errorCodes=new Set([...httpCodes,'contextWindowExceeded','sessionBudgetExceeded','usageLimitExceeded',
+ 'apiKeySpendLimitExceeded','projectSpendLimitExceeded','organizationSpendLimitExceeded','gatewaySpendLimitExceeded',
+ 'rateLimitExceeded','flexUnavailable','serverOverloaded','modelNotFound','policyCapacityUnavailable',
+ 'inferenceHookDenied','cyberPolicy','bioPolicy','misalignmentPolicyViolation','tooManyDenials',
+ 'internalServerError','unauthorized','badRequest','threadRollbackFailed','sandboxError','activeTurnNotSteerable','other'])
+function failureKind(error,key,status){
+ const text=typeof error==='string'?error:String(error?.message||'')
+ if(key==='contextWindowExceeded')return 'context'
+ if(/^(sessionBudgetExceeded|usageLimitExceeded|\w+SpendLimitExceeded)$/.test(key))return 'quota'
+ if(key==='unauthorized'||status===401||status===403)return 'auth'
+ if(key==='rateLimitExceeded'||status===429)return 'limit'
+ if(key==='modelNotFound')return 'model'
+ if(status===408||status===504||/timed out|timeout|ETIMEDOUT/i.test(text))return 'timeout'
+ if(key==='serverOverloaded'||key==='internalServerError'||status>=500)return 'server'
+ if(key==='badRequest'||status===400)return 'request'
+ if(/ENOTFOUND|EAI_AGAIN|dns (?:error|lookup)|failed to lookup address/i.test(text))return 'dns'
+ if(/network is unreachable|network is down|ENETUNREACH|ENETDOWN|ERR_INTERNET_DISCONNECTED/i.test(text))return 'network'
+ if(key==='responseStreamDisconnected'||/stream disconnected|stream ended before/i.test(text))return 'stream'
+ if(['httpConnectionFailed','responseStreamConnectionFailed'].includes(key)||/connection (?:reset|refused|closed)|ECONN|error sending request|failed to connect/i.test(text))return 'connection'
+ if(/^Reconnecting\b/i.test(text))return 'reconnect'
+ if(key==='responseTooManyFailedAttempts'||/exceeded retry limit/i.test(text))return 'exhausted'
+}
+function modelIssue(error,at){
+ const info=error?.codexErrorInfo??error?.codex_error_info
+ const key=typeof info==='string'?info:Object.keys(info||{})[0]
+ const code=errorCodes.has(key)?key:undefined
+ const details=httpCodes.has(code)?info[code]:null
+ const status=details?.httpStatusCode??details?.http_status_code
+ const httpStatus=Number.isInteger(status)&&status>=100&&status<=599?status:undefined
+ const kind=failureKind(error,code,httpStatus)
+ if(kind||code)return {kind,code,httpStatus,at}
+}
+// A terminal notification and the stored turn may contain different levels
+// of detail. Never promote a retry to the final cause.
+function finalIssue(issue,prev){
+ const observed=prev?.final&&prev.issue
+ if(!issue||!observed||issue.kind!==observed.kind||
+    (issue.code&&observed.code&&issue.code!==observed.code)||
+    (issue.httpStatus&&observed.httpStatus&&issue.httpStatus!==observed.httpStatus))return issue
+ return {...issue,code:issue.code??observed.code,httpStatus:issue.httpStatus??observed.httpStatus,at:observed.at}
+}
+function savedIssue(json,prev){
+ try{return finalIssue(modelIssue(JSON.parse(json)),prev)}catch{return undefined}
+}
+function savedFailure(json){return savedIssue(json)?.kind}
 function inbox(send){
- const active=new Map(),patches=new Map(),retries=new Map()
- function retrying(threadId,turnId){return !!turnId&&retries.get(threadId)===turnId}
+ const active=new Map(),patches=new Map(),retries=new Map(),compactions=new Map()
+ const notices=new Map()
+ function notice(threadId,turnId){
+  const entry=notices.get(threadId)
+  return turnId&&entry?.turnId===turnId?entry:null
+ }
+ function retryInfo(threadId,turnId){
+  const retry=retries.get(threadId)
+  return turnId&&retry?.turnId===turnId?retry:null
+ }
+ function retrying(threadId,turnId){return !!retryInfo(threadId,turnId)}
+ function compacting(threadId,turnId){
+ const current=compactions.get(threadId)
+ return current&&current.turnId===turnId?current.startedAtMs:null
+ }
  function receive({method,id,params:p}){
  if(!p?.threadId)return
- // Only model progress clears a retry; a userMessage can arrive while offline.
- if(method==='error'&&p.willRetry&&p.turnId)retries.set(p.threadId,p.turnId)
- else if(method==='thread/closed'||method==='turn/started'||
-  (method==='turn/completed'&&retrying(p.threadId,p.turn?.id))||
-  (retrying(p.threadId,p.turnId)&&(method==='error'||method==='item/agentMessage/delta'||
+ // History records contextCompaction only after completion.
+ const compact=compactions.get(p.threadId)
+ const start=method==='item/started'&&p.item?.type==='contextCompaction'
+ const end=method==='item/completed'&&p.item?.type==='contextCompaction'
+ if(start&&p.turnId){
+  compactions.set(p.threadId,{turnId:p.turnId,itemId:p.item.id,startedAtMs:p.startedAtMs??Date.now()})
+ }else if(compact){
+  const changed=method==='thread/closed'||(method==='turn/started'&&p.turn?.id!==compact.turnId)
+  const finished=method==='turn/completed'&&p.turn?.id===compact.turnId
+  const done=p.turnId===compact.turnId&&(method==='thread/compacted'||(method==='error'&&!p.willRetry)||
+   (end&&p.item.id===compact.itemId))
+  if(changed||finished||done)compactions.delete(p.threadId)
+ }
+ // Preserve the latest observation for a terminal poll, even if it missed the retry.
+ const turnId=p.turn?.id||p.turnId
+ const prev=notice(p.threadId,turnId)
+ if(method==='thread/closed'||method==='turn/started'){
+  retries.delete(p.threadId)
+  notices.delete(p.threadId)
+ }else if(method==='error'&&turnId){
+  const issue=modelIssue(p.error,Date.now()),kind=issue?.kind
+  const count=(retryInfo(p.threadId,turnId)?.count||0)+(p.willRetry?1:0)
+  if(p.willRetry){
+   retries.set(p.threadId,{turnId,count,stream:kind==='stream'||kind==='connection'})
+  }else retries.delete(p.threadId)
+  const attempt=p.willRetry&&/^Reconnecting\W+(\d{1,3})\s*\/\s*(\d{1,3})\b/i.exec(p.error?.message||'')
+  notices.set(p.threadId,{turnId,count,issue,kind:kind||(p.willRetry&&!prev?.resumedAt?prev?.kind:undefined),final:!p.willRetry,
+   ...(attempt&&+attempt[1]<=+attempt[2]&&+attempt[1]>0?{attempt:+attempt[1],limit:+attempt[2]}:{})})
+ }else if(method==='turn/completed'&&turnId){
+  if(retrying(p.threadId,turnId))retries.delete(p.threadId)
+  const issue=finalIssue(modelIssue(p.turn.error,Date.now()),prev)
+  if(issue)notices.set(p.threadId,{turnId,kind:issue.kind,issue,count:prev?.resumedAt?0:prev?.count||0,final:true})
+  else if(prev&&p.turn.status==='completed'&&!prev.resumedAt)
+   notices.set(p.threadId,{turnId,resumedAt:Date.now(),count:prev.count,kind:prev.kind,issue:prev.issue})
+ }else if(retrying(p.threadId,p.turnId)&&(end||method==='thread/compacted'||method==='item/agentMessage/delta'||
    method==='item/reasoning/textDelta'||method==='item/reasoning/summaryTextDelta'||
-   (method==='item/started'&&['agentMessage','reasoning','commandExecution','fileChange'].includes(p.item?.type)))))retries.delete(p.threadId)
+   (method==='item/started'&&['agentMessage','reasoning','commandExecution','fileChange','contextCompaction'].includes(p.item?.type)))){
+  retries.delete(p.threadId)
+  notices.set(p.threadId,{turnId,resumedAt:Date.now(),count:prev.count,kind:prev.kind,issue:prev.issue})
+ }
  const key=JSON.stringify([p.threadId,p.turnId,p.itemId??p.item?.id])
  if(method==='item/fileChange/patchUpdated'||(method==='item/started'&&p.item?.type==='fileChange')){
  const changes=p.changes||p.item?.changes
@@ -115,6 +209,6 @@ function inbox(send){
  await send({id:entry.id,result:response})
  return {ok:true}
  }
- return {receive,list,reply,retrying}
+ return {receive,list,reply,retrying,retryInfo,notice,compacting}
 }
-module.exports={inbox}
+module.exports={inbox,savedFailure,savedIssue}

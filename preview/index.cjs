@@ -1,4 +1,5 @@
 const fs=require('node:fs'),path=require('node:path')
+const projects=require('./manage.cjs')
 const parse5=require('parse5')
 const md=require('markdown-it')({html:false,maxNesting:30})
 const home=fs.realpathSync(process.env.HOME)
@@ -19,7 +20,7 @@ function inside(root,p){
  const rel=path.relative(root,p)
  return rel!=='..'&&!rel.startsWith('../')&&!path.isAbsolute(rel)
 }
-function resolve(cwd,file,browse){
+function resolve(cwd,file,browse,project){
  if(typeof file!=='string'||file.length>4096||file.includes('\0'))throw Error('文件路径无效')
  const root=fs.realpathSync(cwd)
  // Chat links sometimes include the project directory itself. Never shadow
@@ -37,6 +38,9 @@ function resolve(cwd,file,browse){
  const globalRules=!browse&&abs===path.join(home,'.codex/AGENTS.md')&&
   (file==='~/.codex/AGENTS.md'||file===abs||root===home&&file==='.codex/AGENTS.md')
  if(!inside(home,root)||(!globalRules&&!inside(root,abs)))throw Error('仅可查看当前工作目录内的文件和全局 AGENTS.md')
+ // Project operations walk their own descriptor chain; preserve the legacy
+ // read-only rules (including the explicit global AGENTS.md exception).
+ if(project&&!globalRules)return {abs,relative:path.relative(root,abs)}
  let dir=home
  for(const name of path.relative(home,abs).split('/').filter(Boolean)){
  if(blocked(name)&&!(globalRules&&dir===home&&name==='.codex'))throw Error('此路径不提供预览')
@@ -70,32 +74,49 @@ function html(source){
  }
  return parse5.serialize(doc)
 }
-function preview(cwd,file='',browse=false){
+const sortEntries=(a,b)=>Number(b.dir)-Number(a.dir)||b.stamp-a.stamp||a.name.localeCompare(b.name)
+const isImage=type=>Object.values(images).includes(type)
+const previewLimit=type=>(isImage(type)?8:1)*1024*1024
+function previewBytes(fd,type){
+ const stat=fs.fstatSync(fd)
+ if(!stat.isFile())throw Error('请选择普通文件')
+ if(stat.size>previewLimit(type))throw Error('超过预览限制（图片 8 MiB，文本 1 MiB）')
+ const buf=Buffer.alloc(stat.size)
+ return {stamp:stat.mtimeMs,bytes:buf.subarray(0,fs.readSync(fd,buf,0,buf.length,0))}
+}
+function preview(cwd,file='',browse=false,projectId){
  try{
- const {abs,relative}=resolve(cwd,file,browse)
+ const project=projects.isProject(cwd,projectId)
+ const {abs,relative}=resolve(cwd,file,browse,project)
  if(browse){
+ if(project){
+  const page=projects.list(cwd,projectId,relative,(name,size)=>{
+   const type=kind(name)
+   return !!type&&size<=previewLimit(type)
+  })
+  page.entries.sort(sortEntries)
+  return page
+ }
  const entries=fs.readdirSync(abs,{withFileTypes:true})
  .filter(e=>!blocked(e.name)&&(e.isDirectory()||e.isFile()&&kind(e.name)))
- .map(e=>({name:e.name,dir:e.isDirectory(),stamp:fs.statSync(path.join(abs,e.name)).mtimeMs}))
- .sort((a,b)=>Number(b.dir)-Number(a.dir)||b.stamp-a.stamp||a.name.localeCompare(b.name))
+ .map(e=>{
+  const stat=fs.statSync(path.join(abs,e.name))
+  return {name:e.name,dir:e.isDirectory(),stamp:stat.mtimeMs,size:e.isFile()?stat.size:null}
+ })
+ .sort(sortEntries)
  return {relative,entries}
  }
  const type=kind(path.basename(abs))
  if(!type)throw Error('暂不支持此格式')
- const image=Object.values(images).includes(type)
- const fd=fs.openSync(abs,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
- let bytes,stamp
- try{
- const stat=fs.fstatSync(fd)
- if(!stat.isFile())throw Error('请选择普通文件')
- const limit=(image?8:1)*1024*1024
- if(stat.size>limit)throw Error('超过预览限制（图片 8 MiB，文本 1 MiB）')
- stamp=stat.mtimeMs
- const buf=Buffer.alloc(stat.size)
- bytes=buf.subarray(0,fs.readSync(fd,buf,0,buf.length,0))
- }finally{fs.closeSync(fd)}
+ let result
+ if(project&&relative!=='~/.codex/AGENTS.md')result=projects.read(cwd,projectId,relative,fd=>previewBytes(fd,type))
+ else{
+  const fd=fs.openSync(abs,fs.constants.O_RDONLY|fs.constants.O_NOFOLLOW|fs.constants.O_NONBLOCK)
+  try{result=previewBytes(fd,type)}finally{fs.closeSync(fd)}
+ }
+ const {stamp,bytes}=result
  const out={relative,type,stamp}
- if(image)return {...out,src:'data:image/'+type+';base64,'+bytes.toString('base64')}
+ if(isImage(type))return {...out,src:'data:image/'+type+';base64,'+bytes.toString('base64')}
  if(bytes.includes(0))throw Error('不支持二进制文件')
  try{out.source=new TextDecoder('utf-8',{fatal:true}).decode(bytes)}catch{throw Error('仅支持 UTF-8 文本')}
  if(type==='markdown')out.nodes=markdown(out.source)
@@ -103,4 +124,4 @@ function preview(cwd,file='',browse=false){
  return out
  }catch(e){if(e.code)throw Error('文件不存在、已移动或不可读');throw e}
 }
-module.exports={preview,kind}
+module.exports={preview,kind,manage:projects.manage}

@@ -1,4 +1,33 @@
 const assert=require('node:assert/strict'),fs=require('node:fs'),path=require('node:path')
+async function checkViewer(cwd,preview,engine){
+ const nodes={},requests=[]
+ const el=(tag,textContent)=>({textContent,children:[],append(...items){this.children.push(...items)},replaceChildren(){this.children=[]}})
+ const $=id=>nodes[id]??=el()
+ $('viewer').showModal=()=>{$('viewer').open=true}
+ const ui={$,el,window:{},id:'test',engine,api(op,body,provider){
+  requests.push([provider,body.file])
+  return preview(cwd,body.file,op==='fileList')
+ }}
+ require('node:vm').runInNewContext(fs.readFileSync(path.join(__dirname,'viewer.js'),'utf8'),ui)
+ const repeated='示例项目/AGENTS.md'
+ await ui.fileLink('聊天',repeated).onclick()
+ assert.equal($('fileName').textContent,'AGENTS.md')
+ ui.engine=engine==='claude'?'codex':'claude'
+ await $('fileReload').onclick()
+ assert.deepEqual(requests.at(-1),[engine,'./AGENTS.md'])
+ await $('files').onclick()
+ const row=$('fileBody').children.find(e=>e.children[0].textContent==='index.md')
+ await row.onclick()
+ assert.deepEqual(requests.at(-1),[engine,'./index.md'])
+ const [article]=$('fileBody').children
+ const [link]=article.children[0].children
+ await link.onclick()
+ assert.equal(requests.at(-1)[1],'./'+repeated)
+ assert.match($('fileInfo').textContent,/文件不存在/)
+ await $('fileBack').onclick()
+ assert.deepEqual(requests.at(-1),[engine,'./index.md'])
+}
+async function test(){
 const root=fs.mkdtempSync(path.join(__dirname,'test-'))
 const originalHome=process.env.HOME
 try{
@@ -34,6 +63,8 @@ try{
  fs.mkdirSync(path.join(nested,'docs'))
  write('project/示例项目/AGENTS.md','# Example')
  write('project/示例项目/docs/info.md','# Info')
+ write('project/示例项目/index.md','[doc](示例项目/AGENTS.md)')
+ for(const engine of ['codex','claude','antigravity'])await checkViewer(nested,preview,engine)
  const named=preview(nested,'示例项目/AGENTS.md')
  assert.equal(named.relative,'AGENTS.md')
  assert.equal(named.source,'# Example')
@@ -68,3 +99,5 @@ try{
  assert.throws(()=>preview(project,'~/.codex/AGENTS.md'),/符号链接/)
  console.log('preview OK')
 }finally{process.env.HOME=originalHome;fs.rmSync(root,{recursive:true})}
+}
+test().catch(e=>{console.error(e);process.exitCode=1})

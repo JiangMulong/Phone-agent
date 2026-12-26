@@ -1,4 +1,5 @@
 const WS=require('ws')
+const stream=require('./codex-stream.cjs')
 const run=require('util').promisify(require('child_process').execFile)
 const initial=new Map(),{snapshot}=require('./permissions.cjs')
 let connection,seq=0
@@ -38,11 +39,12 @@ function connect(){
  if(m.method==='thread/closed'){joined.delete(m.params.threadId);initial.delete(m.params.threadId)}
  if(m.method==='thread/settings/updated'&&initial.has(m.params.threadId))initial.set(m.params.threadId,snapshot(m.params.threadSettings))
  inbox.receive(m)
+ stream.receive(m)
  }
  })
  socket.on('error',reject)
  socket.on('close',()=>{
- if(connection===session){connection=null;initial.clear()}
+ if(connection===session){connection=null;initial.clear();stream.reset()}
  reject(Error('共享服务已断开'))
  for(const finish of pending.values())finish({error:{message:'共享服务已断开'}})
  })
@@ -55,6 +57,12 @@ function connect(){
  })
  const session=connection
  })
+}
+// During listener transfer, never start a replacement app-server on probe failure.
+async function prepareHandoff(){
+ if(!connection)connection=Promise.resolve().then(connect)
+ const call=await connection
+ await call('thread/loaded/list')
 }
 async function rpc(method,params){
  if(!connection){
@@ -74,7 +82,11 @@ rpc.reply=async(...args)=>{
  if(!call)throw Error('原连接已断开，请刷新')
  return call.inbox.reply(...args)
 }
+rpc.compacting=async(threadId,turnId)=>(await connection)?.inbox.compacting(threadId,turnId)??null
+rpc.notice=async(threadId,turnId)=>(await connection)?.inbox.notice(threadId,turnId)??null
+rpc.retryInfo=async(threadId,turnId)=>(await connection)?.inbox.retryInfo(threadId,turnId)??null
 rpc.retrying=async(threadId,turnId)=>(await connection)?.inbox.retrying(threadId,turnId)??false
+rpc.prepareHandoff=prepareHandoff
 rpc.initial=initial
 rpc.open=async threadId=>{
  const {thread}=threadId?await rpc('thread/resume',{threadId,excludeTurns:true}):await require('./permissions.cjs').start(rpc,{cwd:process.env.HOME})

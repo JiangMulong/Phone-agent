@@ -1,12 +1,17 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.termux.codexdesk" android:versionCode="6" android:versionName="1.5">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="local.termux.codexdesk" android:versionCode="13" android:versionName="1.10.1">
 <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="33"/>
 <uses-permission android:name="android.permission.INTERNET"/>
 <uses-permission android:name="android.permission.RECORD_AUDIO"/>
+<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
 <queries>
+<package android:name="com.termux"/>
+<intent><action android:name="android.intent.action.VIEW"/><data android:mimeType="vnd.android.document/root"/></intent>
+<intent><action android:name="android.intent.action.OPEN_DOCUMENT"/><category android:name="android.intent.category.OPENABLE"/><data android:mimeType="*/*"/></intent>
 <intent><action android:name="android.support.customtabs.action.CustomTabsService"/></intent>
 <intent><action android:name="android.intent.action.VIEW"/><category android:name="android.intent.category.BROWSABLE"/><data android:scheme="https"/></intent>
 </queries>
 <application android:label="Codex" android:icon="@drawable/icon" android:allowBackup="false" android:theme="@android:style/Theme.Material.NoActionBar" android:usesCleartextTraffic="true">
+<receiver android:name=".Main$UpdateResult" android:exported="false"/>
 <activity android:name=".Main" android:exported="true" android:configChanges="orientation|screenSize|keyboardHidden" android:windowSoftInputMode="adjustResize" android:launchMode="singleTask">
 <intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter>
 </activity></application></manifest>

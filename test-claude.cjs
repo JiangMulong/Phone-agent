@@ -1,4 +1,4 @@
-const fs=require('node:fs'),assert=require('node:assert/strict'),os=require('node:os'),http=require('node:http')
+const fs=require('node:fs'),assert=require('node:assert/strict'),http=require('node:http')
 const {create,launch,endpoint}=require('./claude.cjs')
 async function test(){
  const root=fs.mkdtempSync(process.env.HOME+'/claude-test-')
@@ -33,7 +33,8 @@ async function test(){
   const sidebar=await call('sidebar')
   assert.equal(sidebar.threads[0].id,id)
   assert.equal(sidebar.states[id].state,'approval')
-  assert.deepEqual(Object.keys(sidebar.threads[0]).sort(),['cwd','id','projectId','stamp','title'])
+  assert.deepEqual(Object.keys(sidebar.threads[0]).sort(),['created','cwd','id','projectId','stamp','title'])
+  assert(sidebar.threads[0].created>0&&sidebar.threads[0].created<=sidebar.threads[0].stamp)
   await call('reply',{token:chat.prompts[0].token,action:'accept'})
   assert.equal(reply.response.response.behavior,'allow')
   await assert.rejects(call('reply',{token:chat.prompts[0].token,action:'accept'}))
@@ -69,17 +70,24 @@ async function test(){
  }finally{fs.rmSync(root,{recursive:true,force:true})}
 }
 async function integration(){
- const rulesFile=process.env.HOME+'/.codex/AGENTS.md'
- const sharedRules=fs.existsSync(rulesFile)&&fs.lstatSync(rulesFile).isFile()?fs.readFileSync(rulesFile,'utf8').trim():''
+ const cwd=fs.mkdtempSync(process.env.HOME+'/claude-mobile-')
+ process.env.PHONE_AGENT_RULE_STATE=cwd+'/test-rules'
+ process.env.CODEX_HOME=cwd+'/.codex'
+ fs.mkdirSync(process.env.CODEX_HOME)
+ const sharedRules='GLOBAL_RULES_TEST_ONLY'
+ fs.writeFileSync(process.env.CODEX_HOME+'/AGENTS.md',sharedRules)
+ const rules=require('./agent-rules.cjs')
+ let expectedProject=true
+ const projectRules='PROJECT_RULES_TEST_ONLY'
  let ruleChecks=0,missingRules=false
  let issued=false,approved=false,executed=false,recovered=false
  const mock=http.createServer(async(req,res)=>{
   let raw=''
   for await(const chunk of req)raw+=chunk
   const data=JSON.parse(raw)
-  if(sharedRules){
+  {
    const system=typeof data.system==='string'?data.system:(data.system||[]).map(x=>x.text).join('\n')
-   if(system.includes(sharedRules))ruleChecks++
+   if(system.includes(sharedRules)&&system.includes(projectRules)===expectedProject)ruleChecks++
    else missingRules=true
   }
   assert(data.messages.length)
@@ -99,8 +107,11 @@ async function integration(){
   res.end()
  })
  await new Promise(r=>mock.listen(0,'127.0.0.1',r))
- const cwd=fs.mkdtempSync(os.tmpdir()+'/claude-mobile-')
  try{
+  fs.writeFileSync(cwd+'/AGENTS.md',projectRules)
+  const revision=rules.status(cwd).revision
+  assert(!rules.status(cwd).trusted)
+  rules.trust(cwd,'trust',revision)
   const session=crypto.randomUUID()
   for(const resume of [false,true]){
    let answer,partial=false
@@ -124,6 +135,9 @@ async function integration(){
    assert(partial)
   }
   issued=false
+  assert(rules.status(cwd).engines.find(x=>x.name==='Claude Code').at)
+  rules.trust(cwd,'revoke',revision)
+  expectedProject=false
   const interrupted=crypto.randomUUID()
   for(const resume of [false,true]){
    let stopped=false,answer
@@ -139,10 +153,8 @@ async function integration(){
     assert(fs.statSync(cwd+'/projects/-work/'+interrupted+'.jsonl').size>0)
    }else assert.equal(answer,'mock-ok')
   }
-  if(sharedRules){
-   assert(ruleChecks>=3&&!missingRules,'未确认全局规则加载')
-   console.log('Claude CLI 新建和续聊加载共享指令通过')
-  }
+  assert(ruleChecks>=3&&!missingRules,'未确认项目规则或全局规则加载')
+  console.log('Claude CLI 新建和续聊加载共享指令与项目规则通过')
   assert(recovered,'首轮历史未恢复')
   console.log('Claude CLI 首轮审批时打断后恢复历史通过')
   assert(approved,'未收到命令审批')
@@ -157,10 +169,11 @@ async function integration(){
    }})
   assert.equal(await auto.done,0)
   assert(!prompted&&executed)
+  assert(!missingRules,'未授权的项目规则不应注入，且应保留全局规则')
   console.log('Claude CLI YOLO 本地测试命令免审批通过')
  }finally{mock.close();fs.rmSync(cwd,{recursive:true,force:true})}
 }
-test().then(regression).then(watchdog).then(()=>process.argv.includes('--cli')&&integration()).catch(e=>{console.error(e);process.exitCode=1})
+test().then(delayedExit).then(regression).then(watchdog).then(()=>process.argv.includes('--cli')&&integration()).catch(e=>{console.error(e);process.exitCode=1})
 
 async function regression(){
  const root=fs.mkdtempSync(process.env.HOME+'/claude-regression-')
@@ -229,4 +242,50 @@ async function watchdog(){
  await closed
  assert.throws(()=>process.kill(pid,0),{code:'ESRCH'})
  console.log('引擎后台断连后清理忽略终止信号的测试进程通过')
+}
+
+async function delayedExit(){
+ const root=fs.mkdtempSync(process.env.HOME+'/claude-exit-')
+ try{
+  const jobs=[]
+  const api=create({root,scratch:root+'/work',projects:async()=>[],start:opts=>{
+   jobs.push(opts)
+   return {done:new Promise(r=>opts.end=r)}
+  }})
+  await api({op:'ccSave',url:'https://example.org',key:'test-only',model:'test'})
+  const {threadId:id}=await api({op:'new'})
+  const call=(op,args)=>api({op,id,...args})
+  await call('send',{text:'first'})
+  const a=jobs[0],{rev}=await call('read')
+  a.onEvent({type:'result',result:'answer'})
+  const v=await call('read',{rev})
+  assert.equal(v.turn.status,'completed')
+  assert.equal(v.threads[0].health.type,'idle')
+  assert.equal((await call('sidebar')).states[id].state,'done')
+  assert.equal(JSON.parse(fs.readFileSync(root+'/sessions/'+id)).turn.status,'completed')
+  assert.equal(api.activeCount(),1)
+  await call('send',{text:'second'})
+  assert.equal((await call('read')).queue.length,1)
+  assert.equal(jobs.length,1)
+  a.onEvent({type:'result',is_error:true})
+  a.end(0)
+  await new Promise(setImmediate)
+  assert.equal(jobs.length,2)
+  assert.equal(jobs[1].text,'second')
+  assert(jobs[1].resume)
+  a.onEvent({type:'result',result:'late'})
+  assert.equal((await call('read')).turn.status,'inProgress')
+  jobs[1].onEvent({type:'result',is_error:true})
+  assert.equal((await call('read')).turn.status,'failed')
+  await call('send',{text:'retry'})
+  jobs[1].end(1)
+  await new Promise(setImmediate)
+  assert.equal(jobs[2].text,'retry')
+  jobs[2].onEvent({type:'result',result:'done'})
+  jobs[2].end(0)
+  await new Promise(setImmediate)
+  assert.equal(api.activeCount(),0)
+  assert.equal((await call('read')).turn.status,'completed')
+  console.log('最终结果即时生效、延迟退出、串行续聊和失败后重试通过')
+ }finally{fs.rmSync(root,{recursive:true,force:true})}
 }

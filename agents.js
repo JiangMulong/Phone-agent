@@ -11,7 +11,7 @@
   const row=data.threads.find(t=>t.id===id)
   if(!row?.online||!row.shared)return '请先连接共享会话'
   if(data.agentReadOnly)return '只读模式未开启子 Agent 工具'
-  if(engine==='claude'&&(!data.configured||data.endpointChanged))return '请先检查模型接口设置'
+  if(engineOptions[engine].apiSettings&&(!data.configured||data.endpointChanged))return '请先检查模型接口设置'
   if(data.queuePaused)return '请先处理已暂停的队列'
   if(data.prompts?.length)return '请先处理主对话中的提问或审批'
   return ''
@@ -25,10 +25,15 @@
  }
  function draw(){
   const agents=rows(),count=agents.filter(running).length
-  $('agentOpen').textContent='子 Agent'+(agents.length?' · '+agents.length:'')
+  const button=$('agentOpen'),countLabel='活跃 '+count+' 个，共 '+agents.length+' 个'
+  $('chatMore').setAttribute('data-active',String(count>0))
+  $('agentTally').textContent=agents.length?count+'/'+agents.length:''
+  button.setAttribute('data-active',String(count>0))
+  button.title='子 Agent，'+countLabel
+  button.setAttribute('aria-label',button.title)
   if(!panel.open)return
   if(owner!==key()){panel.close();return}
-  $('agentCount').textContent=providerNames[engine]+' · '+agents.length+' 个任务 · '+count+' 个运行中'
+  $('agentCount').textContent=providerNames[engine]+' · '+countLabel
   const reason=blocked()
   $('agentHint').textContent=reason||'由主 Agent 执行请求，可能产生额外模型调用。状态以引擎回报为准。'
   $('agentSubmit').disabled=busy||!!reason
@@ -77,7 +82,7 @@
   if(active&&(!data.turn.turn_id||stopping===data.turn.turn_id)){notice.textContent='请等待当前任务状态更新';return}
   busy=pending=true;task.disabled=true;notice.textContent='正在提交…';draw();updateBar()
   try{
-   await api(active&&engine!=='antigravity'?'steer':'send',{id,text,images:[],turnId:active?data.turn.turn_id:undefined},engine)
+   await api(active&&engineOptions[engine].steer?'steer':'send',{id,text,images:[],turnId:active?data.turn.turn_id:undefined},engine)
    if(!stop){task.value='';choose(null)}
    notice.textContent='已发给主 Agent，等待引擎回报'
    poll()

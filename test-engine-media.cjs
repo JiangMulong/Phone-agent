@@ -9,7 +9,7 @@ const nextImage='data:image/webp;base64,QUJD'
 const clip='data:audio/ogg;base64,'+'QUJD'.repeat(750000)
 async function test(){
  const jobs=[]
- const open=driver=>create({root,scratch,driver,projects:()=>[],start:opts=>{
+ const open=driver=>(driver?require('./antigravity.cjs').create:create)({root,scratch,command:'mock',audio:driver?.audio,projects:()=>[],start:opts=>{
   jobs.push(opts)
   return {done:new Promise(resolve=>opts.finish=resolve)}
  }})

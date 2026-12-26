@@ -6,7 +6,7 @@ const image=s=>typeof s==='string'&&/^data:image\/(jpeg|png|webp);base64,[a-zA-Z
 const unavailable=type=>type==='image'?'[图片暂不可用]':'[语音暂不可用]'
 function parts(items,store,hosted){
  return items.map(i=>{
-  if(i.type==='text')return i.text
+  if(i.type==='text')return require('./chat-files.cjs').display(i.text)
   if((i.type==='image'||i.type==='audio')&&typeof i.fileId==='string')
    return hosted?.(i.fileId,i.type==='image'?'src':'audio')??unavailable(i.type)
   const field=i.type==='image'&&image(i.url)?'src':
@@ -40,6 +40,9 @@ function create(history,files){
   if(caches.size>4)drop(caches.keys().next().value)
   return cache
  }
+ function placeholder(id,fileId){
+  try{if(files?.wasRemoved?.(id,fileId))return '[本机附件已清理]'}catch{}
+ }
  function inline(id,items){
   const data=new Map()
   return parts(items,null,(fileId,field)=>{
@@ -53,6 +56,7 @@ function create(history,files){
    }
    const url=data.get(fileId)
    if(url)return {[field]:url}
+   return placeholder(id,fileId)
   })
  }
  function list(id,queue=[]){
@@ -66,7 +70,7 @@ function create(history,files){
     try{metadata.set(fileId,files?.lookup(id,fileId))}catch{metadata.set(fileId,null)}
    }
    const info=metadata.get(fileId)
-   if(!info){missing=true;return}
+   if(!info){missing=true;return placeholder(id,fileId)}
    hostedRefs.add(info.ref)
    return {[field]:'media:'+info.ref,bytes:info.bytes,hosted:true}
   }
@@ -84,7 +88,7 @@ function create(history,files){
     if(!values)values=parts(JSON.parse(user.get(id,row.rowid).item_json).content,store,hosted)
     else for(const v of values)if(v?.bytes)(v.hosted?hostedRefs:refs).add((v.src||v.audio).slice(6))
     if(!missing)messages.set(key,values)
-    records.push({type:'userMessage',values})
+    records.push({type:'userMessage',values,...(missing?{missingMedia:true}:{})})
    }else{
     const item=JSON.parse(row.body)
     if(item.type==='contextCompaction'&&row.completed_at_ms!=null&&row.started_at_ms!=null)item.compactionMs=row.completed_at_ms-row.started_at_ms

@@ -1,0 +1,44 @@
+#fileHeader #fileAttachments{font-size:14px;color:var(--accent)}
+:is(#attachmentCenter,#attDetail){background:var(--surface);color:var(--ink);width:min(96vw,660px);max-width:none;max-height:94dvh;border:none;border-radius:20px;padding:14px;font-size:clamp(14px,.96rem,19px);overflow-wrap:anywhere}
+#attachmentCenter[open]{height:94dvh;display:flex;flex-direction:column}
+#attachmentCenter [hidden],#attDetail [hidden],#fileAttachments[hidden],#attachmentSettings[hidden],#quickAttachments[hidden]{display:none}
+#attBody{overflow:auto;overscroll-behavior:contain}
+:is(#attachmentCenter,#attDetail) :is(button,select,input[type=search]){font:inherit;color:inherit;background:var(--soft);border:none;border-radius:11px;min-height:40px;min-width:0;padding:6px 10px}
+:is(#attachmentCenter,#attDetail) small{display:block;color:var(--muted);font-size:clamp(13px,.83rem,17px)}
+.attBar{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:6px 0}
+.attBar :is(strong,small){flex:1;min-width:0}
+#attTotals{padding:10px 0}
+#attTotals strong{font-size:1.25em}
+#attTotals .attBar small:before{content:'';display:inline-block;width:8px;height:8px;border-radius:50%;margin-right:5px;background:var(--tint)}
+#attTotals .attMeter{display:flex;height:8px;overflow:hidden;border-radius:8px;background:var(--soft);margin:8px 0}
+#attTotals .attMeter span{background:var(--tint)}
+#attOptions{margin:4px 0 12px}
+#attOptions summary{color:var(--accent);font-size:inherit;padding:7px 0}
+#attOptions label{display:block;padding:5px 0}
+#attOptions input{accent-color:var(--good)}
+#attSearch{width:100%}
+.attFilters{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0}
+@media(min-width:480px){.attFilters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#attNotice,#attResult,#attTotals em{max-height:20vh;overflow:auto;color:var(--bad);font-style:normal}
+#attNotice,#attResult{white-space:pre-wrap}
+#attList button{display:flex;width:100%;align-items:center;gap:10px;text-align:left;background:none;border-radius:0;border-bottom:1px solid var(--line);padding:10px 2px;user-select:none}
+#attList button[aria-pressed=true],#attachmentCenter #attGrid[aria-pressed=true]{color:var(--accent);background:var(--soft);box-shadow:inset 0 0 0 1px var(--accent);border-radius:12px}
+#attList .attText{flex:1;min-width:0}
+#attList small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.attThumb{display:grid;place-items:center;background:var(--soft);border-radius:10px;width:52px;height:52px;flex:none;font-size:.86em}
+.attThumb img{width:100%;height:100%;object-fit:cover;min-height:0;min-width:0}
+#attList.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}
+#attList.grid button{position:relative;display:block;padding:4px;border:none}
+#attList.grid .attThumb{width:100%;height:auto;aspect-ratio:1}
+#attList.grid .attThumb img{aspect-ratio:1}
+#attList.grid .attMark{position:absolute;top:8px;right:8px;background:var(--surface);padding:2px 6px;border-radius:7px}
+#attList.grid .attText{font-size:.8em}
+#attPages{text-align:center}
+#attBatch{border-top:1px solid var(--line);padding-top:8px}
+#attBatch button{flex:auto}
+#attPreview{margin:12px 0}
+#attPreview img{margin:auto;max-height:50dvh}
+#attPreview pre{white-space:pre-wrap;overflow-wrap:anywhere;color:var(--ink);background:var(--soft)}
+#attPreview audio{width:100%}
+#attDetail #attDelete,#attachmentCenter #attRemove{color:var(--bad)}
+#attList .attGroup{grid-column:1/-1;padding:12px 0 4px;color:var(--accent)}

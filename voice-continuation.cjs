@@ -1,6 +1,6 @@
 // Start a clean conversation. Only the newly submitted input is a user request.
 const {isDeepStrictEqual}=require('node:util')
-const threshold=6000000
+const {continuationBytes:threshold}=require('./attachment-policy.js')
 const busy=new Set()
 function digest(records){
  let bytes=0
@@ -13,7 +13,7 @@ function digest(records){
      if(Number.isSafeInteger(c.bytes)&&c.bytes>0)bytes+=c.bytes
      else if(/^data:(audio\/(wav|mpeg|ogg)|image\/(jpeg|png|webp));base64,/.test(c.url||''))bytes+=c.url.length
      parts.push(c.type==='audio'?'（历史语音已省略）':'（历史图片已省略）')
-    }else if(c.type==='text')parts.push(c.text)
+    }else if(c.type==='text')parts.push(require('./chat-files.cjs').display(c.text))
    }
    rounds.push({question:parts.join('\n').slice(0,1800)})
    if(rounds.length>8)rounds.shift()

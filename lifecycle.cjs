@@ -2,7 +2,7 @@ const fs=require('fs'),rpc=require('./rpc.cjs'),{connected}=require('./status.cj
 const changing=new Set()
 module.exports=async function manage(state,latest,{op,id,confirmId}){
  if(op==='archives'){
- const threads=state.prepare("select id,name,title,updated_at stamp from threads where archived=1 order by updated_at desc").all()
+ const threads=state.prepare("select id,name,title,updated_at stamp,created_at created from threads where archived=1 order by updated_at desc").all()
  return {threads:require('./titles.cjs').format(threads)}
  }
  if(typeof id!=='string'||!serviceId(id))throw Error('请选择对话')

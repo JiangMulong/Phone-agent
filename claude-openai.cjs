@@ -1,4 +1,5 @@
 // Claude Code speaks Anthropic Messages locally. Only the adapter sees the upstream key.
+const {upstream,diagnostic,providerCode,isLimit}=require('./claude-diagnostic.cjs')
 const http=require('node:http')
 const {randomUUID}=require('node:crypto')
 
@@ -99,6 +100,12 @@ function reason(value,tools){
  if(value==='length')return 'max_tokens'
  return tools?'tool_use':'end_turn'
 }
+class UpstreamError extends Error {
+ constructor(error,fallback){
+  super()
+  this.code=providerCode(error)||fallback
+ }
+}
 async function translate(upstream,res,body){
  const msg={id:'msg_'+randomUUID(),type:'message',role:'assistant',model:body.model,content:[],stop_reason:null,stop_sequence:null,usage:usage()}
  const streaming=body.stream
@@ -114,10 +121,11 @@ async function translate(upstream,res,body){
   emit('message_start',{message:msg})
  }
  function accept(chunk){
-  if(chunk.error||chunk.type==='response.failed'||chunk.type==='error')throw Error('upstream error')
+  if(chunk.error||chunk.type==='response.failed'||chunk.type==='error')throw new UpstreamError(chunk.error||chunk.response?.error||chunk,chunk.type==='response.failed'?'response.failed':undefined)
   if(chunk.type==='response.output_text.delta')return accept({choices:[{delta:{content:chunk.delta}}]})
   if(chunk.type==='response.completed'||chunk.type==='response.incomplete'||chunk.object==='response'){
    const result=chunk.response||chunk
+   if(result.error||result.status==='failed')throw new UpstreamError(result.error,'response.failed')
    if(result.status!=='completed'&&result.status!=='incomplete')throw Error('response failed')
    const delta={tool_calls:[]},texts=[]
    for(const item of result.output||[]){
@@ -171,13 +179,14 @@ async function translate(upstream,res,body){
   for await(const part of upstream)raw+=part
   accept(JSON.parse(raw))
  }
- if(!finish||finish==='content_filter'||(!writing&&!calls.size))throw Error('incomplete response')
+ if(finish==='content_filter')throw new UpstreamError(null,'content_filter')
+ if(!finish||(!writing&&!calls.size))throw Object.assign(Error(),{code:'INCOMPLETE_RESPONSE'})
  if(streaming){
   start()
   if(writing)emit('content_block_stop',{index:index++})
  }
  for(const call of calls.values()){
-  if(!call.id||!call.name||finish==='length')throw Error('incomplete tool call')
+  if(!call.id||!call.name||finish==='length')throw Object.assign(Error(),{code:'INCOMPLETE_TOOL_CALL'})
   const input=JSON.parse(call.args||'{}')
   const block={type:'tool_use',id:call.id,name:call.name,input:{}}
   if(streaming){
@@ -199,9 +208,9 @@ function gateway(config,token,send,onEvent,effort){
   if(req.headers.authorization!=='Bearer '+token)return res.writeHead(401).end()
   const path=req.url.split('?')[0]
   if(req.method!=='POST'||!['/v1/messages','/v1/messages/count_tokens'].includes(path))return res.writeHead(404).end()
-  function fail(code){
+  function fail(code,kind,context){
    if(res.destroyed||res.writableEnded)return
-   onEvent({type:'diagnostic',detail:String(code)})
+   diagnostic(onEvent,code,kind,context,res)
    const error={type:'error',error:{type:code===401?'authentication_error':code===429?'rate_limit_error':'api_error',message:'OpenAI HTTP '+code}}
    if(res.headersSent)res.end('event: error\ndata: '+JSON.stringify(error)+'\n\n')
    else res.writeHead(code,{'content-type':'application/json'}).end(JSON.stringify(error))
@@ -222,17 +231,14 @@ function gateway(config,token,send,onEvent,effort){
    }
    const responses=useResponses({...config,model})
    const payload=JSON.stringify(responses?responsesRequest(body,effort):body)
-   const request=send({hostname:url.hostname,port:url.port||443,path:url.pathname+(responses?'/responses':'/chat/completions'),method:'POST',
-    headers:{authorization:'Bearer '+config.key,'content-type':'application/json','content-length':Buffer.byteLength(payload)}},reply=>{
-    if(reply.statusCode!==200){
-     reply.resume()
-     return fail(reply.statusCode>=400?reply.statusCode:502)
-    }
-    translate(reply,res,body).catch(()=>fail(502))
-   })
-   res.on('close',()=>{if(!res.writableFinished)request.destroy()})
-   request.on('error',()=>fail(502))
-   request.setTimeout(300000,()=>request.destroy())
+   const request=upstream(send,{hostname:url.hostname,port:url.port||443,path:url.pathname+(responses?'/responses':'/chat/completions'),method:'POST',
+    headers:{authorization:'Bearer '+config.key,'content-type':'application/json','content-length':Buffer.byteLength(payload)}},(reply,report)=>{
+    translate(reply,res,body).catch(e=>{
+     if(e instanceof UpstreamError)return isLimit(null,e.code)?report(429,'limit',e.code):report(502,'server',e.code)
+     if(e.code==='ERR_STREAM_PREMATURE_CLOSE'||e.code==='ECONNRESET')return report(502,'stream',e.code)
+     report(502,'protocol',e instanceof SyntaxError?'INVALID_JSON':e.code||'INVALID_RESPONSE')
+    })
+   },fail,res)
    request.end(payload)
   }catch{fail(400)}
  })

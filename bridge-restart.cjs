@@ -1,7 +1,7 @@
 // Pass the existing loopback listener via Node IPC. No shell, PID lookup or port race.
 const {fork}=require('node:child_process')
 const {randomUUID}=require('node:crypto')
-function restart(server,entry){
+function restart(server,entry,prepare){
  const instance=randomUUID()
  let switching=false,inFlight=0
  function status(){return {instance,switching}}
@@ -51,7 +51,10 @@ function restart(server,entry){
    if(msg!=='listen'||!handle)process.exit(1)
    server.listen(handle,()=>{ready();bound=true;process.send('listening')})
   })
-  process.send('loaded')
+  Promise.resolve().then(prepare).then(()=>process.send('loaded')).catch(()=>{
+   console.error('桥接交接前检查失败，保留旧桥接')
+   process.exit(1)
+  })
  }
  return {status,enter,replace,listen}
 }

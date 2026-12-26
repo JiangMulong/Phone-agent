@@ -1,0 +1,160 @@
+const assert=require('node:assert/strict'),fs=require('node:fs')
+const {create,failure}=require('./claude.cjs')
+const root=fs.mkdtempSync(process.env.HOME+'/engine-status-'),scratch=root+'/work'
+const secret='private-diagnostic-test'
+const wait=()=>new Promise(setImmediate)
+async function test(){
+ let emit,end
+ const options={root,scratch,projects:()=>[],start:opts=>{
+  emit=opts.onEvent
+  return {done:new Promise(resolve=>end=resolve),stop(){end(1)}}
+ }}
+ const api=create(options)
+ await api({op:'ccSave',key:'test-only',url:'https://example.org',model:'test'})
+ const {threadId:id}=await api({op:'new'})
+ const read=()=>api({op:'read',id})
+ const send=()=>api({op:'send',id,text:'test'})
+ await send()
+ const retry={type:'system',subtype:'api_retry',error_status:429,error:'rate_limit',attempt:2,max_retries:4,retry_delay_ms:5000}
+ emit({...retry,parent_tool_use_id:'agent'})
+ assert(!(await read()).turn.retrying)
+ emit(retry)
+ const status=(await read()).turn
+ assert(status.awaitingOutput)
+ assert.equal(status.attempt,2)
+ assert.equal(status.retryLimit,4)
+ assert.equal(status.retryKind,'limit')
+ assert.equal(status.modelIssue.cliStatus,429)
+ assert(status.retryAt>Date.now())
+ assert.equal((await api({op:'sidebar'})).states[id].state,'retrying')
+ emit({...retry,error_status:null,error:'connection_error'})
+ assert.equal((await api({op:'sidebar'})).states[id].state,'reconnecting')
+ emit({type:'user',message:{content:'ECONNRESET'}})
+ assert((await read()).turn.retrying)
+ emit({type:'stream_event',event:{delta:{type:'text_delta',text:'429 is an HTTP status'}}})
+ assert((await read()).turn.resumedAt)
+ assert(!(await read()).turn.awaitingOutput)
+ assert.equal((await read()).turn.retryKind,'connection')
+ assert.equal((await read()).turn.retryCount,2)
+ assert(!(await read()).turn.retrying)
+ emit({type:'result',is_error:true,result:'ETIMEDOUT '+secret})
+ end(1);await wait()
+ assert.equal((await read()).turn.failureKind,'timeout')
+ assert(!fs.readFileSync(root+'/sessions/'+id,'utf8').includes(secret))
+ await send()
+ emit(retry)
+ emit({type:'result',is_error:true,result:'unknown'})
+ end(1);await wait()
+ assert(!(await read()).turn.failureKind)
+ assert.equal((await read()).turn.retryKind,'limit')
+ assert.equal((await read()).turn.retryCount,2)
+ await send()
+ await api({op:'interrupt',id,turnId:(await read()).turn.turn_id})
+ await wait()
+ assert.equal((await read()).turn.failureKind,'manual')
+ await send()
+ const restart=create(options)
+ assert.equal((await restart({op:'read',id})).turn.failureKind,'restart')
+ end(1);await wait()
+ for(const [detail,kind] of [['ENOTFOUND','dns'],['ECONNRESET','stream'],['401','auth'],['quota exceeded','quota'],['503','server'],['model not found','model'],['network is unreachable','network']]){
+  assert.equal(failure(detail).kind,kind)
+ }
+ // The same CLI 502 can mean an upstream HTTP response or a local transport failure.
+ const gateway=(diagnostic,detail='502')=>emit({type:'diagnostic',detail,diagnostic})
+ const retry502={...retry,error_status:502,error:'api_error'}
+ await send()
+ emit({type:'diagnostic',detail:'502',diagnostic:'dns',code:'ENOTFOUND',localStatus:502})
+ const dns=(await read()).turn.gatewayIssue
+ assert.equal(dns.localStatus,502)
+ assert.equal(dns.code,'ENOTFOUND')
+ assert.equal(dns.httpStatus,undefined)
+ emit(retry502)
+ assert.equal((await read()).turn.retryKind,'dns')
+ assert.equal((await api({op:'sidebar'})).states[id].state,'reconnecting')
+ gateway('http:502')
+ emit(retry502)
+ const upstream=(await read()).turn
+ assert.equal(upstream.retryKind,'server')
+ assert.equal(upstream.retryHttpStatus,502)
+ assert.equal((await api({op:'sidebar'})).states[id].state,'retrying')
+ gateway('timeout')
+ emit(retry502)
+ assert.equal((await read()).turn.retryKind,'timeout')
+ assert.equal((await read()).turn.retryHttpStatus,undefined)
+ emit({type:'result',result:'ok'})
+ end(0);await wait()
+ const completed=(await create(options)({op:'read',id})).turn
+ assert.equal(completed.status,'completed')
+ assert.equal(completed.gatewayIssue.count,3)
+ assert.equal(completed.gatewayIssue.kind,'timeout')
+ assert(!completed.retrying)
+ await send()
+ assert(!(await read()).turn.gatewayIssue)
+ gateway(secret)
+ assert(!(await read()).turn.gatewayIssue)
+ emit({type:'diagnostic',detail:'502',diagnostic:'stream',upstreamStatus:200,code:'ECONNRESET'})
+ assert.equal((await read()).turn.gatewayIssue.httpStatus,200)
+ assert.equal((await read()).turn.gatewayIssue.code,'ECONNRESET')
+ emit({type:'result',is_error:true,result:'OpenAI HTTP 502 '+secret})
+ emit({type:'diagnostic',detail:'502 '+secret})
+ end(1);await wait()
+ assert.equal((await read()).turn.failureKind,'stream')
+ assert(!fs.readFileSync(root+'/sessions/'+id,'utf8').includes(secret))
+ await send()
+ emit({type:'diagnostic',detail:'503',diagnostic:'http:503',code:secret,localStatus:secret})
+ assert.equal((await read()).turn.gatewayIssue.code,undefined)
+ assert.equal((await read()).turn.gatewayIssue.localStatus,undefined)
+ emit({type:'result',is_error:true,result:'api_error'})
+ end(1);await wait()
+ assert.equal((await read()).turn.failureHttpStatus,503)
+ await send()
+ emit({type:'diagnostic',detail:'429',diagnostic:'limit',upstreamStatus:200,localStatus:429,code:'rate_limit_exceeded'})
+ emit(retry)
+ const limited=(await read()).turn
+ assert.equal(limited.retryKind,'limit')
+ assert.equal(limited.gatewayIssue.kind,'limit')
+ assert.equal(limited.gatewayIssue.httpStatus,200)
+ assert.equal(limited.gatewayIssue.localStatus,429)
+ assert(!limited.retryHttpStatus)
+ emit({type:'diagnostic',detail:'502',diagnostic:'server',upstreamStatus:200,localStatus:502,code:'rate_limit_exceeded'})
+ emit({...retry,error_status:502,error:'api_error'})
+ assert.equal((await read()).turn.retryKind,'limit')
+ gateway('tls')
+ emit(retry)
+ assert.equal((await read()).turn.retryKind,'limit')
+ emit({type:'result',is_error:true,result:'quota exceeded'})
+ end(1);await wait()
+ assert.equal((await read()).turn.failureKind,'quota')
+ // Simulated Antigravity stream-json and ACP with no external model or account.
+ const command=root+'/mock'
+ fs.writeFileSync(command,`#!${process.execPath}
+ const reply=m=>console.log(JSON.stringify(m))
+ require('node:readline').createInterface({input:process.stdin}).on('line',line=>{
+  const {id,method}=JSON.parse(line)
+  if(!method)return reply({event:'result',result:{status:'ERROR',error:'model stream disconnected ${secret}'}})
+  if(method==='initialize')reply({id,result:{agentCapabilities:{promptCapabilities:{image:true}}}})
+  else if(method==='session/new')reply({id,result:{sessionId:'mock'}})
+  else reply({id,error:{code:-32000,message:'ETIMEDOUT ${secret}'}})
+ })
+`,{mode:0o700})
+ const agy=require('./antigravity.cjs').create({root:root+'/other',scratch,projects:()=>[],command})
+ for(const [images,kind] of [[[],'stream'],[['data:image/png;base64,YWJj'],'timeout']]){
+  const {threadId:id}=await agy({op:'new'})
+  await agy({op:'send',id,text:'test',images})
+  let state
+  for(let n=0;n<120;n++){
+   state=await agy({op:'read',id})
+   if(state.turn.status==='failed')break
+   await new Promise(r=>setTimeout(r,40))
+  }
+  assert.equal(state.turn.failureKind,kind)
+  if(images.length){
+   assert.equal(state.turn.modelIssue.rpcCode,-32000)
+   assert.equal(state.turn.modelIssue.code,'ETIMEDOUT')
+   assert.equal(state.turn.modelIssue.httpStatus,undefined)
+  }
+  assert(!JSON.stringify(state).includes(secret))
+ }
+ console.log('Claude Code 重试与恢复、侧栏、手动停止、重启及 Antigravity 文字和附件失败脱敏通过')
+}
+test().catch(e=>{console.error(e);process.exitCode=1}).finally(()=>fs.rmSync(root,{force:true,recursive:true}))
