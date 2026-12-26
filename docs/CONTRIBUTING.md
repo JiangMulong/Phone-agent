@@ -234,3 +234,11 @@ node check-shared.cjs
 ## 源码与设备数据
 
 分享前逐项检查文件。不要提交或发出 .url、.paired、.next-*、current、mobile.sock、日志、签名私钥、密码、用户数据库和包含这些数据的备份。发布 APK 时从 install/ 单独取已验证的安装包。保管原签名材料，避免覆盖安装失败。项目根目录不堆放旧版入口、调试副本或 SDK 下载压缩包。
+
+## 自动化检查和演示
+
+安装根目录开发依赖和 preview 运行依赖后，运行 `sh scripts/ci.sh`。该脚本使用模拟环境检查安装、三引擎路由、提问、连接状态、消息渲染、轮询、附件、目录身份和离线演示。修改界面后用 `node docs/demo/build.cjs` 更新虚构示例，再检查生成文件的差异。
+
+GitHub Actions 在推送、拉取请求及手动触发时运行只读 CI，另在 Linux 上执行需要硬链接的文件管理回归。已安装桌面 Chrome 的开发机可运行 `node docs/demo/capture.cjs`，或通过 CHROME_BIN 指定浏览器。截图只取离线演示，CI 将四张 PNG 作为 demo-screenshots 产物保留 7 天。检查中文字体与布局后再用于展示。禁止截取真实对话。
+
+本地发布包见[下载与发布](RELEASE.md)。贡献请说明改动目的、测试结果及未验证范围，提交的自有代码沿用项目的 [GPL-3.0-only](../LICENSE)。

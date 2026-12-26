@@ -193,6 +193,8 @@ Claude Code 的 claude-run.cjs 为三个网关接入 claude-limit.cjs。仅对�
 
 项目会话的 `fileList` 返回 `manage`（项目、根目录、当前目录标识）与文件版本 `key`。`fileManage` 的 `file` 参数指定 `action`（mkdir、inspect、move、copy、delete、import、verifyImport）、相对目录、名称和相应列表标识。三引擎均从会话获取可信 cwd 和项目归属，调用 `preview/manage.cjs`。禁止覆盖、链接与路径简写，删除需明确匹配原路径。移动按先复制再删除执行，不是跨目录原子操作。节点或服务实例变化后须重新读取目录。目录操作先 inspect 统计并返回 treeKey，再带回该标识复核。批量操作按条目串行提交，不保证原子性。
 
+部分 Android 文件系统将目录的创建时间报告为变更时间。两者相同时，`preview/manage.cjs` 使用 O_PATH 描述符和随机标识固定目录，避免导入新文件导致原目录校验失效。每个进程最多保留 64 个引用，淘汰后旧列表可能需要刷新。
+
 APK 1.10.1 的 SystemFiles/1 支持固定命令 open-termux-files，通过 ACTION_VIEW 和 com.termux.documents 根 URI 调用系统文档管理器。不接收网页指定的 URI、不申请目录授权。Termux 的根标识为 /data/data/com.termux/files/home，不能假定其提供 findDocumentPath 或重命名能力。网页保留预览和长按多选。
 
 Android 1.10 的 `ProjectImport/1` 使用系统 SAF 单选，默认只复制；聊天附件仍可多选。用户另点删除原件时重新核实项目副本及摘要，通过既有原生端口发送 `finish-import:` 和摘要，不传 URI。原生只允许本次短时授权的本机文档，核验并弹窗确认后复验，再调用系统删除。原件与项目副本无法跨进程原子同步，未确认结果请人工核查。不要在编辑期间同时移动或删除同一文件。
@@ -310,6 +312,8 @@ Codex 1.3 的 WebView 增加 WebTabs/1 标识。mobile.html 用普通链接承�
 **应用内更新**　1.8 起 WebView 使用 AppVersion/版本号 和 AppUpdate/1。设置打开后发送 check-update。原生只从本机固定 /Codex.apk 读取至私有缓存，限制 16 MiB，禁用代理和重定向。用 PackageManager 验证包名、当前签名和版本代码，只有更高版本可选。每次发布须递增 versionCode。用户点击 /update-app 时由原生拦截，要求本机顶层页面、直接手势且无重定向。首次授权由系统处理。安装前复验，交给 PackageInstaller 会话与非导出接收器处理确认。网页无权指定 APK 地址或安装参数。
 
 ### 构建与签名
+
+打包公开分发的 APK 和配套源码请按[发布说明](RELEASE.md)在隔离目录构建。下面的命令用于更新本机安装包。
 
 **安卓构建**　原生入口是包 local.termux.codexdesk 的 Main Activity。最低 API 26，目标 API 33。WebView 的 CodexDesk/1 标识决定配对入口。准备 Android SDK 33 的 android.jar、aapt、JDK、d8、zip、zipalign、apksigner 和 Node。签名前执行 zipalign 4，签名后用 zipalign -c 4 复验；仅验签不能发现未对齐的 resources.arsc。发布更新前检查版本号和原签名文件。
 

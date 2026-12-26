@@ -3,7 +3,7 @@ const {execFileSync}=require('node:child_process')
 const assert=require('node:assert/strict')
 const src=fs.readFileSync(path.join(__dirname,'android/Main.java'),'utf8')
 const manifest=fs.readFileSync(path.join(__dirname,'android/AndroidManifest.xml'),'utf8')
-assert.match(manifest,/android:versionCode="13" android:versionName="1\.10\.1"/)
+assert.match(manifest,/android:versionCode="14" android:versionName="1\.10\.2"/)
 assert.match(src,/"open-termux-files"\.equals\(cmd\).*openTermuxFiles\(\)/)
 assert.match(src,/DocumentsContract\.buildRootUri[\s\S]*?Root\.MIME_TYPE_ITEM[\s\S]*?MATCH_SYSTEM_ONLY[\s\S]*?MANAGE_DOCUMENTS/)
 assert.deepEqual([...manifest.matchAll(/<uses-permission android:name="([^"]+)"/g)].map(m=>m[1]),[

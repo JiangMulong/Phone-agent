@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1020 468" font-family="system-ui, sans-serif" font-size="17" fill="#f3f5f6">
+<title>Phone-agent 手机端示意图</title>
+<desc>阅读清单项目中的三引擎对话、任务进度和分支预览。全部使用虚构内容。</desc>
+<defs>
+ <linearGradient id="bg" x2="1" y2=".55"><stop stop-color="#103d3b"/><stop offset="1" stop-color="#192637"/></linearGradient>
+ <g id="screen"><rect width="310" height="406" fill="#17191b" stroke="#546367" rx="22"/><path d="M1 55H309" stroke="#353a3f"/><path d="M19 23h19m-19 8h12" stroke="#ebeef2" stroke-width="2.6" stroke-linecap="round"/><text x="272" y="32" font-weight="bold">···</text></g>
+ <g id="input"><rect x="14" y="344" width="282" height="48" rx="22" fill="#292d31"/><text x="27" y="374" fill="#acb6be">＋　输入消息</text><circle cx="271" cy="368" r="15" fill="#e8eef2"/><path d="M271 376v-16l-7 7m7-7 7 7" stroke="#141617" fill="none" stroke-width="2"/></g>
+</defs>
+<rect width="1020" height="468" rx="26" fill="url(#bg)"/>
+<g transform="translate(22 31)">
+ <use href="#screen"/><text x="55" y="34" font-weight="bold">Codex</text>
+ <text x="19" y="91" fill="#aebac2" font-size="15">▾　沿岸书架 · 3</text><text x="261" y="91">＋</text>
+ <rect x="12" y="108" width="286" height="66" rx="12" fill="#28343a"/>
+ <g font-size="14"><text x="26" y="132" fill="#86caff">❯_　Codex</text><text x="26" y="214" fill="#f9ae78">✳　Claude Code</text><text x="26" y="295" fill="#99baff">△　Antigravity</text></g>
+ <text x="26" y="158">给阅读清单增加快捷筛选</text><text x="26" y="240">小屏幕上的书架布局</text><text x="26" y="321">导出每月阅读笔记</text>
+ <path d="M22 259H288" stroke="#333b41"/>
+ <text x="24" y="378" fill="#83dfc1">＋ 新建对话</text>
+</g>
+<g transform="translate(355 31)">
+ <use href="#screen"/><text x="54" y="34" font-weight="bold">给阅读清单增加快捷筛选</text>
+ <rect x="55" y="77" width="239" height="70" rx="16" fill="#2a3439"/>
+ <text x="69" y="105">能在阅读清单顶部加一排</text><text x="69" y="129">筛选按钮吗？</text>
+ <g font-size="15" fill="#acb6be"><text x="19" y="184">›　检查阅读状态 · 完成 · 1.2s</text><text x="19" y="217">›　更新列表并运行测试 · 完成 · 3.4s</text></g>
+ <text x="19" y="258">现在可以在全部、未读、阅读中、</text><text x="19" y="284">已读完之间切换。每个按钮都显示</text><text x="19" y="310">对应的书本数。</text>
+ <use href="#input"/>
+</g>
+<g transform="translate(688 31)">
+ <use href="#screen"/><text x="54" y="34" font-weight="bold">导出每月阅读笔记</text>
+ <path d="M18 90H106M204 90H292" stroke="#425850"/><text x="123" y="95" fill="#8ddcc6" font-size="15">分支起点</text>
+ <rect x="56" y="118" width="238" height="44" rx="16" fill="#2a3439"/><text x="70" y="146">单独试试 Markdown 导出。</text>
+ <text x="19" y="201" fill="#acb6be" font-size="15">›　生成示例笔记 · 完成 · 1.4s</text>
+ <rect x="16" y="222" width="278" height="102" rx="12" fill="#101315"/>
+ <g font-size="15"><text x="30" y="249" fill="#83dfc1"># 四月阅读笔记</text><text x="30" y="276">## 风与海岸</text><text x="30" y="303">- p.28 潮水退去，灯塔才有了影子。</text></g>
+ <use href="#input"/>
+</g>
+</svg>

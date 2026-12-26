@@ -58,3 +58,6 @@ transcripts/
 
 # Local offline speech recognition assets
 /.voice/
+
+# Local browser captures of the offline demo
+/docs/demo/*.png

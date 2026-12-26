@@ -1,12 +1,22 @@
-# Codex、Claude Code 与 Antigravity 手机端 · chrome-chat
+# Phone-agent · Android 上的 AI 编程助手
+
+在手机上管理项目、查看代码改动，随时接手正在运行的编程任务。
+
+**Android · Termux**　[首次安装](#首次安装) · [离线演示](docs/demo/index.html) · [更新日志](CHANGELOG.md) · [参与开发](docs/CONTRIBUTING.md) · [GPL-3.0-only](LICENSE)
+
+![手机界面示意图，依次展示三引擎侧栏、任务进度和消息分支](docs/overview.svg)
+
+**先试用界面**　下载源码并解压，用浏览器打开 `docs/demo/index.html`。点左上角菜单搜索和切换对话，点任务步骤展开详情，或在底部切换引擎。上图是示意图，演示使用虚构数据，无需登录，不会连接手机服务或向模型发送消息。
 
 在 Android 的 Termux 上运行三个引擎。Codex 使用独立的 app-server，Claude Code 和 Antigravity 共用另一个常驻后台。Chrome 和独立 APK 都从 `http://127.0.0.1:8787/` 加载 [mobile.html](mobile.html)。终端也可以接入同一个 Codex app-server。
 
-[首次安装](#首次安装) · [启动与配对](#在已配置的手机上启动) · [新建对话](#新建和切换对话) · [功能入口](#功能入口) · [服务管理](#服务管理) · [开发入口](#开发入口)
+[启动与配对](#在已配置的手机上启动) · [新建对话](#新建和切换对话) · [功能入口](#功能入口) · [服务管理](#服务管理) · [开发入口](#开发入口)
 
 ## 首次安装
 
 先用 Android 手机的 Termux 和浏览器跑通 Codex。启动脚本依赖 Codex，即使只想用其他引擎也需要先配置它。Claude Code、Antigravity、离线语音和独立 APK 均可稍后配置。
+
+**从 Release 安装**　如果下载的是 `Phone-agent-v版本号-source.zip`，其中已包含 `chrome-chat` 目录。先完成第 1 步，再按第 2 步的 ZIP 说明放置目录。APK 只提供独立窗口，单独安装无法启动引擎。下载校验和配对步骤见[发布说明](docs/RELEASE.md)。
 
 ### 1. 准备 Termux
 
@@ -321,3 +331,12 @@ Claude Code 新对话默认使用 YOLO，可在该引擎的侧边栏「设置」
 | Android 窗口、图标和权限 | [android/Main.java](android/Main.java)、[AndroidManifest.xml](android/AndroidManifest.xml) | 重新构建并安装 APK |
 
 **分享前检查**　本目录混有真实设备的访问凭据、签名材料和运行数据。请按 [开发规范](docs/CONTRIBUTING.md) 挑选源码，避免整目录上传。
+
+
+## 许可证
+
+Copyright © 2026 Phone-agent contributors
+
+本项目自有代码及随附文档采用 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0-only）。你可以按该许可使用、修改和再分发本项目。项目按现状提供，不提供任何担保。分发 APK 时请一并提供对应版本的完整源代码和构建脚本。
+
+第三方依赖、引擎、SDK 和可选语音模型遵循各自的许可证或服务条款。源码包不包含这些软件、账号授权或设备签名材料。

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  regression:
+    name: Node.js 26 · 静态检查与模拟回归
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '26'
+          package-manager-cache: false
+      - name: 安装锁定的依赖
+        run: |
+          npm ci --include=dev --ignore-scripts --no-audit --no-fund
+          npm ci --prefix preview --ignore-scripts --no-audit --no-fund
+      - name: 检查源码并运行模拟测试
+        run: sh scripts/ci.sh
+      - name: Linux 文件管理与预览回归
+        run: |
+          node preview/test-manage.cjs
+          node preview/test-viewer-manage.cjs
+      - name: 构建演示并截取示例界面
+        run: |
+          if ! fc-list :lang=zh | grep -q .; then
+            echo "::warning::运行环境缺少中文字体，请检查截图中的中文是否正常显示。"
+          fi
+          node docs/demo/capture.cjs
+      - name: 保存演示截图
+        uses: actions/upload-artifact@v4
+        with:
+          name: demo-screenshots
+          path: docs/demo/*.png
+          if-no-files-found: error
+          retention-days: 7

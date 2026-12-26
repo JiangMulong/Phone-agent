@@ -35,7 +35,29 @@ function isProject(cwd,id){
 }
 const fdPath=(fd,name)=>'/proc/self/fd/'+fd+(name===undefined?'':'/'+name)
 const identity=s=>[s.dev,s.ino,s.birthtimeNs].map(String)
-const dirIdentity=n=>[n.mount,...identity(n.stat)]
+// Android may expose ctime as birthtime. Adding a child then invalidates
+// even the parent directory's key. Keep a bounded set of O_PATH references
+// for ambiguous timestamps so the inode cannot be reused under an old key.
+// Eviction drops the random generation as well, invalidating old listings.
+const pinnedDirs=new Map()
+function dirIdentity(n){
+ const {dev,ino,birthtimeNs,ctimeNs}=n.stat
+ const id=[n.mount,dev,ino].join(':')
+ let pin=pinnedDirs.get(id)
+ if(pin)pinnedDirs.delete(id)
+ else{
+  if(birthtimeNs!==ctimeNs)return [n.mount,...identity(n.stat)]
+  const fd=fs.openSync(fdPath(n.fd),O_PATH|O_DIRECTORY)
+  pin={fd,generation:randomUUID()}
+ }
+ pinnedDirs.set(id,pin)
+ if(pinnedDirs.size>64){
+  const oldest=pinnedDirs.keys().next().value
+  fs.closeSync(pinnedDirs.get(oldest).fd)
+  pinnedDirs.delete(oldest)
+ }
+ return [id,pin.generation]
+}
 const version=s=>[...identity(s),...[s.ctimeNs,s.mtimeNs,s.size,s.mode,s.nlink].map(String)]
 const key=(...payload)=>createHmac('sha256',secret).update(JSON.stringify(payload)).digest('hex')
 const same=(a,b)=>a.dev===b.dev&&a.ino===b.ino
